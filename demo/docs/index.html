@@ -387,14 +387,19 @@
       li { margin-bottom: 6px; }
 
       @media (max-width: 860px) {
-        body { padding: 12px 12px 44px; }
+        body { padding: 12px 12px 44px; overflow-x: hidden; }
+        .sky-bar { flex-wrap: wrap; row-gap: 8px; }
+        .sky-right { flex-wrap: wrap; gap: 10px; max-width: 100%; }
+        .sky-links { flex-wrap: wrap; gap: 10px; }
         .brand-sub { display: none; }
-        .vessel { grid-template-columns: minmax(0, 1fr); }
-        .rail { border-right: 0; border-bottom: 1px solid var(--hairline); padding: 16px; }
+        .vessel { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+        .rail { border-right: 0; border-bottom: 1px solid var(--hairline); padding: 16px; min-width: 0; }
         .rail-sticky { position: static; gap: 10px; }
         .rail nav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
         .rail-meta { display: none; }
-        main { padding: 24px 18px 36px; }
+        main { padding: 20px 14px 32px; min-width: 0; overflow-x: hidden; }
+        pre { max-width: 100%; overflow-x: auto; }
+        table { display: block; max-width: 100%; overflow-x: auto; }
         .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
     </style>
@@ -434,12 +439,14 @@
             <a href="#api"><span>03</span> API Reference</a>
             <a href="#vt"><span>04</span> VT Conformance</a>
             <a href="#agents"><span>05</span> Agent Visibility</a>
-            <a href="#benchmarks"><span>06</span> Benchmarks</a>
+            <a href="#repl"><span>06</span> Building a REPL</a>
+            <a href="#benchmarks"><span>07</span> Benchmarks</a>
           </nav>
           <div class="rail-meta">
-            <span>Package: cloudterm@0.0.18</span>
-            <span>Size: 22.1 KB gz · 0 WASM</span>
+            <span>Package: cloudterm@0.0.19</span>
+            <span>Size: 23.5 KB gz · 0 WASM</span>
             <a href="/llms.txt">Read llms.txt →</a>
+            <a href="/repl">Open JS REPL →</a>
             <a href="/tui">Open TUI studio →</a>
             <a href="/">Open live demo →</a>
           </div>
@@ -655,8 +662,70 @@ const snap = term.snapshot();</code></pre>
           </p>
         </section>
 
+        <section id="repl">
+          <div class="kicker">06 · Building a REPL</div>
+          <h2>Build a browser or edge REPL without a PTY</h2>
+          <p>
+            A REPL only needs <code>onData(bytes)</code> in and <code>term.write(bytes)</code> out.
+            Enable the Kitty keyboard protocol (<code>CSI &gt; 1 u</code>) so <code>Shift+Enter</code>
+            inserts a newline while <code>Enter</code> evaluates, run user code in an isolated Web Worker
+            (or send it to Pyodide, SQLite/D1, or a Cloudflare Sandbox) so <code>Ctrl+C</code> can
+            terminate and respawn runaway loops, and wrap each turn in OSC 133 marks so
+            <code>term.getBlocks()</code> tracks every command, output, and exit code.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>copy</button>
+            <pre><code>import { mount } from 'cloudterm';
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+let buf = '';
+let worker = new Worker('/eval-worker.js');
+
+const term = await mount(document.getElementById('repl')!, {
+  theme: { cursorStyle: 'bar', fontSize: 13.5 },
+  onData(bytes) {
+    const key = dec.decode(bytes, { stream: true });
+    if (key === '\x1b[13;2u') {
+      buf += '\n';
+      term.write(enc.encode('\r\n· '));
+      return;
+    }
+    if (key === '\x03' || key === '\x1b[99;5u') {
+      worker.terminate();
+      worker = new Worker('/eval-worker.js');
+      term.write(enc.encode('^C\r\n\x1b]133;D;130\x07\x1b]133;A\x07&gt; \x1b]133;B\x07'));
+      buf = '';
+      return;
+    }
+    if (key === '\r') {
+      const code = buf;
+      buf = '';
+      term.write(enc.encode('\r\n\x1b]133;C\x07'));
+      worker.postMessage({ code });
+      return;
+    }
+    buf += key;
+    term.write(enc.encode(key));
+  },
+});
+
+worker.onmessage = ({ data }) =&gt; {
+  const exit = data.ok ? 0 : 1;
+  term.write(enc.encode(`${data.output}\r\n\x1b]133;D;${exit}\x07\x1b]133;A\x07&gt; \x1b]133;B\x07`));
+};
+
+term.write(enc.encode('\x1b[&gt;1u\x1b]133;A\x07&gt; \x1b]133;B\x07'));</code></pre>
+          </div>
+          <ul>
+            <li><strong>Structured history:</strong> Every prompt/command/output emits OSC 133 <code>A/B/C/D;exitCode</code>, populating <code>term.getBlocks()</code> and tagging DOM rows with <code>data-block-id</code> and <code>data-exit-code</code>.</li>
+            <li><strong>Real interrupts:</strong> In Kitty mode, <code>Ctrl+C</code> arrives as <code>\x1b[99;5u</code> (legacy <code>\x03</code>). Calling <code>worker.terminate()</code> stops infinite loops immediately without freezing the tab.</li>
+            <li><strong>Live reference:</strong> Try the full Web Worker JS REPL with history, Tab completion, and <code>.blocks</code> inspection at <a href="/repl">/repl</a>.</li>
+          </ul>
+        </section>
+
         <section id="benchmarks">
-          <div class="kicker">06 · Benchmarks &amp; Scope</div>
+          <div class="kicker">07 · Benchmarks &amp; Scope</div>
           <h2>Measured on termlab (13 web terminals)</h2>
           <p>
             Traced Chrome main-thread CPU time on

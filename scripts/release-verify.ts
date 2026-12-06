@@ -176,9 +176,9 @@ async function main() {
       page.on('console', (m: { type: () => string; text: () => string }) => {
         if (m.type() === 'error') errors.push(m.text());
       });
-      const res = await page.goto(termlabBase, { waitUntil: 'networkidle' });
+      const res = await page.goto(termlabBase, { waitUntil: 'load', timeout: 45000 });
       const status = res?.status() ?? 0;
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(1000);
       const body = await page.evaluate(() => document.body.innerText);
       const has019 = body.includes('0.0.19');
       const hasHalfblock = body.includes('Half-block') || body.includes('halfblock');

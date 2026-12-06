@@ -730,20 +730,22 @@ term.write(enc.encode('\x1b[&gt;1u\x1b]133;A\x07&gt; \x1b]133;B\x07'));</code></
           <p>
             Traced Chrome main-thread CPU time on
             <a href="https://termlab.coey.dev/" target="_blank" rel="noreferrer">termlab.coey.dev</a>
-            (<code>cloudterm@0.0.17</code>):
+            (<code>cloudterm@0.0.19</code>, 3 rounds across all 13 terminals):
           </p>
           <table>
             <thead>
               <tr><th>Workload</th><th>CPU ms</th><th>Rank / 13</th></tr>
             </thead>
             <tbody>
-              <tr><td>scroll-flood</td><td>35.69 ms</td><td>#1</td></tr>
-              <tr><td>full-redraw</td><td>20.16 ms</td><td>#1</td></tr>
-              <tr><td>sgr-tokens</td><td>26.80 ms</td><td>#2</td></tr>
-              <tr><td>tui-session</td><td>29.60 ms</td><td>#2</td></tr>
-              <tr><td>unicode-truecolor</td><td>59.21 ms</td><td>#2</td></tr>
-              <tr><td>resize-reflow</td><td>30.18 ms</td><td>#4 (real reflow)</td></tr>
-              <tr><td>paced-stream</td><td>109.49 ms</td><td>#4 (#1 pure DOM)</td></tr>
+              <tr><td>scroll-flood</td><td>32.29 ms</td><td>#1</td></tr>
+              <tr><td>full-redraw</td><td>19.42 ms</td><td>#1</td></tr>
+              <tr><td>sgr-tokens</td><td>23.68 ms</td><td>#1</td></tr>
+              <tr><td>tui-session</td><td>22.40 ms</td><td>#1</td></tr>
+              <tr><td>unicode-truecolor</td><td>39.25 ms</td><td>#1</td></tr>
+              <tr><td>resize-reflow</td><td>27.64 ms</td><td>#1 (real reflow)</td></tr>
+              <tr><td>paced-stream</td><td>72.00 ms</td><td>#2 (#1 pure DOM)</td></tr>
+              <tr><td>halfblock-60hz</td><td>143.17 ms</td><td>#5 (60 fps wall)</td></tr>
+              <tr><td>shader-60hz</td><td>349.03 ms</td><td>#8 (#1 pure DOM, 60 fps wall)</td></tr>
             </tbody>
           </table>
           <h3>Explicit non-goals</h3>

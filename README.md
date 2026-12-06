@@ -63,7 +63,7 @@ cloudterm renders selectable terminal text in the DOM and leaves the transport t
 |---|---|
 | Renderer | DOM text with virtualized visible lines |
 | Dependencies | 1 (`@chenglou/pretext`) |
-| Bundle | 65,560 bytes raw, 19,520 bytes gzip (~32 KB gz incl. pretext) |
+| Bundle | 73,926 bytes raw, 22,102 bytes gzip (~34 KB gz incl. pretext) |
 | Agent readability | 11/11 `innerText`, 10/11 a11y, 8/8 input (226 tokens) |
 | VT conformance | 18/18 automated checks |
 | General usability | 10/10 interactive typing, IME, paste, selection & scrollback checks |
@@ -98,15 +98,45 @@ interface SearchMatch {
   col: number;
   length: number;
 }
+interface AutoHeightOptions {
+  minRows?: number;
+  maxRows?: number;
+}
+interface CommandBlock {
+  id: number;
+  promptLine: number;
+  commandLine: number;
+  outputLine: number | null;
+  endLine: number | null;
+  command: string;
+  output: string;
+  exitCode: number | null;
+  state: 'prompt' | 'running' | 'done';
+}
+interface TerminalSnapshot {
+  text: string;
+  cols: number;
+  rows: number;
+  cursor: { row: number; col: number; visible: boolean };
+  altScreen: boolean;
+  kittyKeyboardFlags: number;
+  blocks: CommandBlock[];
+}
+interface WaitForOptions {
+  timeoutMs?: number;
+}
 interface MountOptions {
-  onData: (data: Uint8Array) => void;
+  onData?: (data: Uint8Array) => void;
   onResize?: (cols: number, rows: number) => void;
   onTitle?: (title: string) => void;
   onCwd?: (uri: string) => void;
   onClipboard?: (text: string, selection: string) => void;
+  onBlock?: (block: CommandBlock) => void;
   theme?: Partial<Theme>;
   maxScrollback?: number;
   predictionMode?: 'off' | 'auto';
+  interactive?: boolean;
+  autoHeight?: boolean | AutoHeightOptions;
 }
 interface Terminal {
   write(data: string | Uint8Array): void;
@@ -120,26 +150,37 @@ interface Terminal {
   clearSearch(): void;
   serialize(): string;
   restore(data: string): void;
+  getBlocks(): CommandBlock[];
+  snapshot(): TerminalSnapshot;
+  waitFor(pattern: string | RegExp, opts?: WaitForOptions): Promise<string>;
+  waitForIdle(idleMs?: number, timeoutMs?: number): Promise<string>;
   readonly cols: number;
   readonly rows: number;
 }
-declare function mount(el: HTMLElement, opts: MountOptions): Promise<Terminal>;
-export { MountOptions, type SearchMatch, type SearchOptions, Terminal, type Theme, mount };
+declare function mount(el: HTMLElement, opts?: MountOptions): Promise<Terminal>;
+export {
+  type AutoHeightOptions,
+  type CommandBlock,
+  type MountOptions,
+  type SearchMatch,
+  type SearchOptions,
+  type Terminal,
+  type TerminalSnapshot,
+  type Theme,
+  type WaitForOptions,
+  mount,
+};
 ```
 
 - `Theme.background`, `foreground`, `cursor`, `fontFamily`, `fontSize`, `lineHeight`, `cursorStyle`, `selection`, `searchMatch`, `link`, and `palette` (16 ANSI colors) style the terminal without CSS overrides; `Terminal.setTheme` updates them live without remounting or losing scrollback.
 - `SearchOptions.caseSensitive` matches letter case; `regex` treats the query as a regular expression.
 - `SearchMatch.line`, `col`, and `length` locate one search result.
-- `MountOptions.onData` receives terminal input bytes.
-- `onResize` receives the measured column and row count.
-- `onTitle` receives OSC window-title changes.
-- `onCwd` receives OSC current-working-directory URIs.
-- `onClipboard` receives OSC clipboard text and its selection name.
-- `theme` overrides theme values; `maxScrollback` limits retained lines; `predictionMode` is `'off'` or `'auto'`.
-- `Terminal.write` displays text or bytes; `fit` recomputes dimensions; `focus` focuses input; `destroy` removes the terminal.
-- `search`, `findNext`, `findPrevious`, and `clearSearch` manage search results.
-- `serialize` saves state and `restore` loads it.
-- `cols` and `rows` are the current measured dimensions.
+- `CommandBlock` tracks OSC 133 (`A`/`B`/`C`/`D;exit`) prompt, command, output, and exit code; `.cloudterm-line` rows carry `data-block-id`, `data-block-role`, and `data-exit-code` attributes.
+- `MountOptions.onData` receives terminal input bytes (including Kitty keyboard protocol `CSI u` sequences when enabled via `CSI > 1 u`); omit for read-only transcripts.
+- `onResize`, `onTitle`, `onCwd`, `onClipboard`, and `onBlock` report size, OSC 0/2 title, OSC 7 cwd, OSC 52 clipboard, and OSC 133 command blocks.
+- `interactive: false` mounts a read-only terminal without a hidden textarea or cursor; `autoHeight` dynamically sizes the host height to content (`AutoHeightOptions.minRows`, `maxRows`).
+- `Terminal.getBlocks()`, `snapshot()`, `waitFor(pattern, opts)`, and `waitForIdle(idleMs, timeoutMs)` expose structured state and synchronization for agents and tests.
+- `Terminal.write`, `fit`, `focus`, `destroy`, `search`, `findNext`, `findPrevious`, `clearSearch`, `serialize`, `restore`, `cols`, and `rows` control rendering, search, and state persistence.
 - `mount` waits for the host to be measurable and returns a terminal.
 
 ## Theme via CSS variables

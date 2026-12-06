@@ -4,6 +4,14 @@ All notable changes to cloudterm will be documented here.
 
 ## Unreleased
 
+## 0.0.19
+
+- **Pure-DOM rendering & virtual scroll optimizations:** replaced native `overflow-y: auto` + `.cloudterm-sizer` with virtual scrolling (`overflow: hidden; contain: strict`, translated `.cloudterm-lines` block-flow container, compatible `scrollTop`/`scrollHeight` descriptors, and draggable `.cloudterm-thumb` overlay scrollbar), eliminating Chrome's 2× per-frame layout churn on live paced streams (`paced-stream` 109.5 ms → 72–82 ms CPU).
+- **Half-block truecolor strip renderer:** uniform `▀`/`▄` 24-bit rows render via CSS `linear-gradient` stops while preserving exact `innerText`, native selection, and zero `<canvas>`/`<svg>` elements (`6 fry` ~6,400 unique truecolor cells/frame: 35–38 fps → 60 fps, 3.4× lower Paint+Layout ms).
+- **Parser & grid fixes:** unified CSI/SGR fast path with fused truecolor fg+bg pairs, 512-entry `plainPairAttr` cache, CR/LF fast paths, `Grid.compactAttrs()` deduplication + alt-screen resize scrollback fix.
+- **Agent & shell protocols:** OSC 133 semantic command blocks (`getBlocks()`, `onBlock`, `data-block-*`), Kitty Keyboard Protocol (`CSI > / < / = / ? u`), inline/transcript mode (`interactive: false`, `autoHeight`, `snapshot()`, `waitFor()`, `waitForIdle()`).
+- **Demos:** 6-mode `/tui` shader/3D studio (`1 fluid`, `2 sdf`, `3 bulb`, `4 maze`, `5 earth/cam`, `6 fry`) and `/repl` isolated Web Worker JS REPL with `Ctrl+C` worker interrupt, Kitty `Shift+Enter` multiline editing, Tab completion, and OSC 133 blocks.
+
 ## 0.0.18
 
 - **Live skinning & proportional fonts:** extended `Theme` with `lineHeight`, `cursorStyle` (`'block' | 'bar' | 'underline'`), `selection`, `searchMatch`, `link`, and 16-color `palette`; added `Terminal.setTheme(partial)` with `--ct-*` CSS custom properties and DOM `Range` cursor/search alignment for proportional fonts (monospace stays on the `O(1)` fast path).

@@ -10,13 +10,23 @@
 // callbacks.
 
 import { AnsiParser, defaultAttr, type CellAttr, type ParserSink } from './parser.js';
-import { Grid } from './grid.js';
+import { Grid, type CommandBlock } from './grid.js';
 import { searchGrid, type SearchMatch, type SearchOptions } from './search.js';
 
 export { Grid } from './grid.js';
 export { AnsiParser, defaultAttr } from './parser.js';
 export type { CellAttr, ParserSink } from './parser.js';
-export type { Cell, GridSnapshot } from './grid.js';
+export type { Cell, CommandBlock, GridSnapshot } from './grid.js';
+
+export interface HeadlessSnapshot {
+  text: string;
+  cols: number;
+  rows: number;
+  cursor: { row: number; col: number; visible: boolean };
+  altScreen: boolean;
+  kittyKeyboardFlags: number;
+  blocks: CommandBlock[];
+}
 
 export interface Headless {
   grid: Grid;
@@ -33,17 +43,17 @@ export interface Headless {
   search(query: string, opts?: SearchOptions): SearchMatch[];
   serialize(): string;
   restore(data: string): void;
-  /** Collected OSC titles, in arrival order. */
+  getBlocks(): CommandBlock[];
+  snapshot(): HeadlessSnapshot;
   titles: string[];
-  /** Collected OSC 7 current-directory URIs, in arrival order. */
   cwds: string[];
-  /** Bell count. */
   bells: number;
 }
 
 export interface CreateHeadlessOptions {
   maxScrollback?: number;
   reply?: (text: string) => void;
+  onBlock?: (block: CommandBlock) => void;
   themeFg?: string;
   themeBg?: string;
   themeCursor?: string;
@@ -251,6 +261,22 @@ export function createHeadless(
       const ps = which === 'fg' ? '10' : which === 'bg' ? '11' : '12';
       replyFn?.(`\x1b]${ps};${hexToXtermRgb(hex)}\x1b\\`);
     },
+    shellIntegration(mark, exitCode) {
+      const block = grid.markShellIntegration(mark, exitCode);
+      if (block) opts.onBlock?.(block);
+    },
+    kittyKeyboardPush(flags) {
+      grid.pushKittyKeyboard(flags);
+    },
+    kittyKeyboardPop(count) {
+      grid.popKittyKeyboard(count);
+    },
+    kittyKeyboardSet(flags, mode) {
+      grid.setKittyKeyboard(flags, mode);
+    },
+    kittyKeyboardQuery() {
+      replyFn?.(`\x1b[?${grid.kittyKeyboardFlags}u`);
+    },
   };
 
   const parser = new AnsiParser(sink);
@@ -278,6 +304,24 @@ export function createHeadless(
     },
     restore(data) {
       grid.restore(data);
+    },
+    getBlocks() {
+      return grid.getBlocks();
+    },
+    snapshot() {
+      const base = grid.trimmed + grid.scrollback.length;
+      const lines: string[] = [];
+      for (let r = 0; r < grid.rows; r++) lines.push(grid.lineText(base + r));
+      while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+      return {
+        text: lines.join('\n'),
+        cols: grid.cols,
+        rows: grid.rows,
+        cursor: { row: grid.cursorRow, col: grid.cursorCol, visible: grid.cursorVisible },
+        altScreen: grid.inAltScreen,
+        kittyKeyboardFlags: grid.kittyKeyboardFlags,
+        blocks: grid.getBlocks(),
+      };
     },
     titles,
     cwds,

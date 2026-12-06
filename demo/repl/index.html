@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-skin="dusk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JS REPL — cloudterm</title>
+    <meta
+      name="description"
+      content="Isolated Web Worker JavaScript REPL built on cloudterm with Ctrl+C interrupt, Shift+Enter multiline editing, Tab completion, and OSC 133 command blocks."
+    />
+    <link rel="icon" type="image/svg+xml" href="../brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #d9e1ef;
+        --ink: #1e2544;
+        --ink-soft: rgba(30, 37, 68, 0.72);
+        --hairline: rgba(30, 37, 68, 0.14);
+        --vessel: rgba(250, 248, 253, 0.72);
+        --vessel-edge: rgba(255, 255, 255, 0.78);
+        --accent: #b87654;
+        --font: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, sans-serif;
+        --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      html[data-skin='paper'] {
+        --bg: #f4efe6;
+        --ink: #1f1b16;
+        --ink-soft: rgba(31, 27, 22, 0.74);
+        --hairline: rgba(31, 27, 22, 0.14);
+        --vessel: rgba(253, 251, 246, 0.86);
+        --vessel-edge: rgba(255, 255, 255, 0.92);
+        --accent: #c84b31;
+      }
+      html[data-skin='dusk'] {
+        --bg: #101426;
+        --ink: #eef1fb;
+        --ink-soft: rgba(238, 241, 251, 0.76);
+        --hairline: rgba(238, 241, 251, 0.14);
+        --vessel: rgba(14, 18, 34, 0.84);
+        --vessel-edge: rgba(255, 255, 255, 0.14);
+        --accent: #e29d63;
+      }
+      html[data-skin='phosphor'] {
+        --bg: #0b0e12;
+        --ink: #e4ebf2;
+        --ink-soft: rgba(228, 235, 242, 0.72);
+        --hairline: rgba(228, 235, 242, 0.13);
+        --vessel: rgba(11, 14, 18, 0.88);
+        --vessel-edge: rgba(124, 196, 255, 0.16);
+        --accent: #7cc4ff;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: var(--font);
+        color: var(--ink);
+        background: var(--bg);
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        padding: 18px 26px 24px;
+        gap: 14px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .backdrop-art {
+        position: fixed;
+        inset: 0;
+        background-size: cover;
+        background-position: center;
+        opacity: 0.42;
+        z-index: 0;
+        pointer-events: none;
+      }
+
+      .sky-bar, .vessel { position: relative; z-index: 1; }
+      .sky-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      .brand svg { width: 24px; height: 24px; display: block; }
+      .brand-name { font-weight: 560; font-size: 15.5px; letter-spacing: -0.02em; }
+
+      .sky-right { display: flex; align-items: center; gap: 16px; }
+      .skin-orbs { display: flex; gap: 7px; }
+      .skin-orb {
+        width: 15px;
+        height: 15px;
+        border-radius: 99px;
+        border: 1.5px solid rgba(255, 255, 255, 0.72);
+        cursor: pointer;
+        padding: 0;
+        transition: transform 120ms ease;
+      }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+      .sky-links { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+      .sky-links a {
+        color: var(--ink-soft);
+        text-decoration: none;
+      }
+      .sky-links a:hover, .sky-links a.active { color: var(--ink); }
+
+      .vessel {
+        position: relative;
+        border-radius: 18px;
+        border: 1px solid var(--vessel-edge);
+        background: var(--vessel);
+        backdrop-filter: blur(22px) saturate(135%);
+        -webkit-backdrop-filter: blur(22px) saturate(135%);
+        overflow: hidden;
+        min-height: 0;
+      }
+
+      #repl-term { position: absolute; inset: 14px 18px; }
+
+      @media (max-width: 860px) {
+        body { padding: 12px; }
+        #repl-term { inset: 8px 10px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art" aria-hidden="true"></div>
+
+    <header class="sky-bar">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 512 512" fill="none" aria-hidden="true">
+          <rect x="148" y="106" width="228" height="72" rx="36" fill="#8aa4d6" />
+          <rect x="64" y="218" width="384" height="76" rx="38" fill="currentColor" />
+          <rect x="108" y="334" width="212" height="72" rx="36" fill="currentColor" />
+          <circle cx="380" cy="370" r="36" fill="var(--accent)" />
+        </svg>
+        <span class="brand-name">cloudterm</span>
+      </a>
+      <div class="sky-right">
+        <div class="skin-orbs" role="group" aria-label="Switch terminal skin">
+          <button class="skin-orb" data-skin-btn="horizon" title="Horizon" style="background: linear-gradient(135deg, #9cb4e2 0%, #e1c0cf 58%, #c98664 100%)"></button>
+          <button class="skin-orb" data-skin-btn="paper" title="Paper" style="background: linear-gradient(135deg, #f6f1e7 0%, #e7decb 65%, #c84b31 100%)"></button>
+          <button class="skin-orb active" data-skin-btn="dusk" title="Dusk" style="background: linear-gradient(135deg, #1b2244 0%, #3b2a4a 58%, #e29d63 100%)"></button>
+          <button class="skin-orb" data-skin-btn="phosphor" title="Phosphor" style="background: linear-gradient(135deg, #0b0e12 0%, #17232c 62%, #7cc4ff 100%)"></button>
+        </div>
+        <div class="sky-links">
+          <a href="/">terminal</a>
+          <a href="/tui">tui</a>
+          <a href="/repl" class="active">repl</a>
+          <a href="/docs">docs</a>
+          <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noreferrer">github</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="vessel">
+      <div id="repl-term"></div>
+    </main>
+
+    <script type="module" src="/repl/app.js"></script>
+  </body>
+</html>

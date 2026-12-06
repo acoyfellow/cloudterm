@@ -25,6 +25,7 @@ export interface InputOpts {
   // true, pasted text is wrapped with ESC [ 200 ~ and ESC [ 201 ~ so the
   // shell can distinguish it from typed input.
   getBracketedPasteMode?: () => boolean;
+  getKittyKeyboardFlags?: () => number;
   // Speculative local-echo hook. Fires alongside onData for keys that have a
   // predictable visual effect at the cursor: printable chars and backspace.
   // Arrow keys, function keys, control combos, and modifier-only keys do not
@@ -97,7 +98,28 @@ export function pasteToBytes(text: string, bracketedPasteMode: boolean): Uint8Ar
   return ENC.encode('\x1b[200~' + safe + '\x1b[201~');
 }
 
-export function keyToBytes(e: KeyLike, applicationCursorMode: boolean): Uint8Array | null {
+export function keyToBytes(e: KeyLike, applicationCursorMode: boolean, kittyFlags = 0): Uint8Array | null {
+  if ((kittyFlags & 1) !== 0) {
+    const mod = 1 + (e.shiftKey ? 1 : 0) + (e.altKey ? 2 : 0) + (e.ctrlKey ? 4 : 0) + (e.metaKey ? 8 : 0);
+    if (e.key === 'Escape') {
+      return ENC.encode(mod > 1 ? `\x1b[27;${mod}u` : '\x1b[27u');
+    }
+    if (e.key === 'Enter' && mod > 1) {
+      return ENC.encode(`\x1b[13;${mod}u`);
+    }
+    if (e.key === 'Tab' && mod > 1) {
+      return ENC.encode(`\x1b[9;${mod}u`);
+    }
+    if (e.key === 'Backspace' && mod > 1) {
+      return ENC.encode(`\x1b[127;${mod}u`);
+    }
+    if (e.ctrlKey && !e.metaKey && e.key.length === 1) {
+      const code = e.key.toLowerCase().charCodeAt(0);
+      if (code >= 0x20 && code <= 0x7e) {
+        return ENC.encode(`\x1b[${code};${mod}u`);
+      }
+    }
+  }
   const ev: IKeyboardEvent = {
     key: e.key,
     keyCode: e.keyCode,
@@ -119,6 +141,7 @@ export class InputHandler {
   private onData: (b: Uint8Array) => void;
   private getAppCursor: () => boolean;
   private getBracketedPaste: () => boolean;
+  private getKittyFlags: () => number;
   private predict: ((e: PredictEvent) => void) | null;
   private composing = false;
   private lastKeydownText = '';
@@ -135,6 +158,7 @@ export class InputHandler {
     this.onData = opts.onData;
     this.getAppCursor = opts.getApplicationCursorMode ?? (() => false);
     this.getBracketedPaste = opts.getBracketedPasteMode ?? (() => false);
+    this.getKittyFlags = opts.getKittyKeyboardFlags ?? (() => 0);
     this.predict = opts.predict ?? null;
     this.ta = document.createElement('textarea');
     this.ta.className = 'cloudterm-input';
@@ -183,7 +207,7 @@ export class InputHandler {
 
   private onKeydown(e: KeyboardEvent): void {
     if (this.composing || e.isComposing || e.keyCode === 229) return;
-    const out = keyToBytes(e, this.getAppCursor());
+    const out = keyToBytes(e, this.getAppCursor(), this.getKittyFlags());
     if (out) {
       e.preventDefault();
       this.lastKeydownText = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey ? e.key : '';

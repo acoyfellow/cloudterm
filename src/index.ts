@@ -2,8 +2,8 @@
 
 import { AnsiParser, type CellAttr, defaultAttr } from './parser.js';
 import type { ParserSink } from './parser.js';
-import { Grid } from './grid.js';
-import { DomRenderer, defaultTheme, type Theme } from './renderer.js';
+import { Grid, type CommandBlock } from './grid.js';
+import { DomRenderer, defaultTheme, type AutoHeightOptions, type Theme } from './renderer.js';
 import { InputHandler } from './input.js';
 import { encodeMouse, mapMouseCoordinates } from './mouse.js';
 import { PredictionBuffer } from './predict.js';
@@ -12,24 +12,35 @@ import { BASE_CSS } from './base-css.js';
 import { searchGrid, type SearchMatch, type SearchOptions } from './search.js';
 
 export type { SearchMatch, SearchOptions } from './search.js';
+export type { CommandBlock } from './grid.js';
+export type { AutoHeightOptions, Theme } from './renderer.js';
 
-export type { Theme } from './renderer.js';
+export interface TerminalSnapshot {
+  text: string;
+  cols: number;
+  rows: number;
+  cursor: { row: number; col: number; visible: boolean };
+  altScreen: boolean;
+  kittyKeyboardFlags: number;
+  blocks: CommandBlock[];
+}
+
+export interface WaitForOptions {
+  timeoutMs?: number;
+}
 
 export interface MountOptions {
-  onData: (data: Uint8Array) => void;
+  onData?: (data: Uint8Array) => void;
   onResize?: (cols: number, rows: number) => void;
   onTitle?: (title: string) => void;
-  // Fires when the shell reports a new working directory via OSC 7. The URI
-  // is a `file://` URL (e.g. `file://host/home/user`). No-op if unset.
   onCwd?: (uri: string) => void;
   onClipboard?: (text: string, selection: string) => void;
+  onBlock?: (block: CommandBlock) => void;
   theme?: Partial<Theme>;
   maxScrollback?: number;
-  // Speculative local echo. 'auto' (default) paints predicted characters as
-  // an overlay and reconciles them against incoming grid mutations. 'off'
-  // disables the whole system: no overlay, no callback fires. There is no
-  // RTT-aware middle mode; Mosh does that and we skip it.
   predictionMode?: 'off' | 'auto';
+  interactive?: boolean;
+  autoHeight?: boolean | AutoHeightOptions;
 }
 
 export interface Terminal {
@@ -44,11 +55,15 @@ export interface Terminal {
   clearSearch(): void;
   serialize(): string;
   restore(data: string): void;
+  getBlocks(): CommandBlock[];
+  snapshot(): TerminalSnapshot;
+  waitFor(pattern: string | RegExp, opts?: WaitForOptions): Promise<string>;
+  waitForIdle(idleMs?: number, timeoutMs?: number): Promise<string>;
   readonly cols: number;
   readonly rows: number;
 }
 
-export async function mount(el: HTMLElement, opts: MountOptions): Promise<Terminal> {
+export async function mount(el: HTMLElement, opts: MountOptions = {}): Promise<Terminal> {
   const theme: Theme = { ...defaultTheme, ...(opts.theme ?? {}) };
 
   // Create with placeholder size. We measure post-DOM-attach.
@@ -59,6 +74,11 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   ensureBaseStyles();
 
   const renderer = new DomRenderer(el, grid, theme);
+  const interactive = opts.interactive ?? true;
+  if (!interactive) renderer.root.dataset.interactive = 'false';
+  if (opts.autoHeight) {
+    renderer.autoHeight = opts.autoHeight === true ? {} : opts.autoHeight;
+  }
 
   // Wait a frame so fonts settle and viewport has size.
   const fonts = (document as unknown as { fonts?: { ready: Promise<unknown>; status: string } }).fonts;
@@ -72,7 +92,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   // Speculative local-echo buffer. Reconciled against grid mutations in the
   // sink wrapper below. Renderer paints it as an overlay every frame.
   const predictionMode = opts.predictionMode ?? 'auto';
-  const predictionEnabled = predictionMode !== 'off';
+  const predictionEnabled = interactive && predictionMode !== 'off';
   const predictions = predictionEnabled ? new PredictionBuffer() : null;
   if (predictions) renderer.predictions = predictions;
 
@@ -94,9 +114,10 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   };
 
   const replyEncoder = new TextEncoder();
+  const emitData = opts.onData ?? (() => {});
   const reply = (text: string): void => {
     if (text.length === 0) return;
-    opts.onData(replyEncoder.encode(text));
+    emitData(replyEncoder.encode(text));
   };
 
   // Parser wired to grid.
@@ -354,6 +375,22 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       const ps = which === 'fg' ? '10' : which === 'bg' ? '11' : '12';
       reply(`\x1b]${ps};${hexToXtermRgb(hex)}\x1b\\`);
     },
+    shellIntegration(mark, exitCode) {
+      const block = grid.markShellIntegration(mark, exitCode);
+      if (block) opts.onBlock?.(block);
+    },
+    kittyKeyboardPush(flags) {
+      grid.pushKittyKeyboard(flags);
+    },
+    kittyKeyboardPop(count) {
+      grid.popKittyKeyboard(count);
+    },
+    kittyKeyboardSet(flags, mode) {
+      grid.setKittyKeyboard(flags, mode);
+    },
+    kittyKeyboardQuery() {
+      reply(`\x1b[?${grid.kittyKeyboardFlags}u`);
+    },
   };
 
   const parser = new AnsiParser(sink);
@@ -406,55 +443,56 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   };
 
   let lastInputAt = -1e9;
-  const input = new InputHandler(renderer.root, {
-    onData: (bytes) => {
-      lastInputAt = performance.now();
-      opts.onData(bytes);
-    },
-    getApplicationCursorMode: () => grid.applicationCursorMode,
-    getBracketedPasteMode: () => grid.bracketedPasteMode,
-    predict: predictions
-      ? (ev) => {
+  const input = interactive
+    ? new InputHandler(renderer.root, {
+        onData: (bytes) => {
           lastInputAt = performance.now();
-          if (!predictionAllowed()) return;
-          const now = performance.now();
-          predictions.prune(now);
-          const { row, col } = effectiveCursor();
-          if (ev.kind === 'char') {
-            if (wcwidth(ev.ch) !== 1) return;
-            // Only predict within the current row. At end-of-line the shell
-            // may wrap differently; let the server's echo be authoritative.
-            if (col >= grid.cols) return;
-            predictions.push({ kind: 'print', row, col, ch: ev.ch, at: now });
-            predictions.push({
-              kind: 'cursor',
-              row,
-              col: Math.min(grid.cols - 1, col + 1),
-              at: now,
-            });
-            scheduleImmediatePaint(true);
-            schedulePredictSweep();
-          } else if (ev.kind === 'backspace') {
-            if (col <= 0) return; // at BOL: shell may or may not move us.
-            predictions.push({
-              kind: 'cursor',
-              row,
-              col: col - 1,
-              at: now,
-            });
-            predictions.push({
-              kind: 'print',
-              row,
-              col: col - 1,
-              ch: ' ',
-              at: now,
-            });
-            scheduleImmediatePaint(true);
-            schedulePredictSweep();
-          }
-        }
-      : undefined,
-  });
+          emitData(bytes);
+        },
+        getApplicationCursorMode: () => grid.applicationCursorMode,
+        getBracketedPasteMode: () => grid.bracketedPasteMode,
+        getKittyKeyboardFlags: () => grid.kittyKeyboardFlags,
+        predict: predictions
+          ? (ev) => {
+              lastInputAt = performance.now();
+              if (!predictionAllowed()) return;
+              const now = performance.now();
+              predictions.prune(now);
+              const { row, col } = effectiveCursor();
+              if (ev.kind === 'char') {
+                if (wcwidth(ev.ch) !== 1) return;
+                if (col >= grid.cols) return;
+                predictions.push({ kind: 'print', row, col, ch: ev.ch, at: now });
+                predictions.push({
+                  kind: 'cursor',
+                  row,
+                  col: Math.min(grid.cols - 1, col + 1),
+                  at: now,
+                });
+                scheduleImmediatePaint(true);
+                schedulePredictSweep();
+              } else if (ev.kind === 'backspace') {
+                if (col <= 0) return;
+                predictions.push({
+                  kind: 'cursor',
+                  row,
+                  col: col - 1,
+                  at: now,
+                });
+                predictions.push({
+                  kind: 'print',
+                  row,
+                  col: col - 1,
+                  ch: ' ',
+                  at: now,
+                });
+                scheduleImmediatePaint(true);
+                schedulePredictSweep();
+              }
+            }
+          : undefined,
+      })
+    : null;
 
   // Schedule paints using rAF to batch bursts of writes. `force` bypasses the
   // grid.dirty gate: prediction overlay changes need a paint even though the
@@ -511,6 +549,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   // text selection (so copy works), and we use mouseup so native selection
   // completes first.
   const onMouseUp = () => {
+    if (!input) return;
     const sel = typeof window !== 'undefined' ? window.getSelection() : null;
     if (sel && sel.toString().length > 0) return;
     input.focus();
@@ -520,7 +559,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   let activeMouseButton: 0 | 1 | 2 | 3 = 3;
   let lastMouseCell: { col: number; row: number } | null = null;
   const mouseCell = (event: MouseEvent | WheelEvent): { col: number; row: number } => {
-    const rect = renderer.viewport.getBoundingClientRect();
+    const rect = renderer.root.getBoundingClientRect();
     const cell = mapMouseCoordinates({
       clientX: event.clientX,
       clientY: event.clientY,
@@ -551,7 +590,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       ctrl: event.ctrlKey,
       wheelUp,
     }, { tracking: grid.mouseTracking, sgr: grid.mouseSgr });
-    if (data) opts.onData(new TextEncoder().encode(data));
+    if (data) emitData(replyEncoder.encode(data));
   };
   const onMouseDown = (event: MouseEvent): void => {
     if (event.button < 0 || event.button > 2) return;
@@ -570,19 +609,79 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   const onWheel = (event: WheelEvent): void => {
     reportMouse(event, 'wheel', 3, event.deltaY < 0);
   };
-  renderer.viewport.addEventListener('mousedown', onMouseDown);
-  renderer.viewport.addEventListener('mousemove', onMouseMove);
-  renderer.viewport.addEventListener('mouseup', onMouseReportUp);
-  renderer.viewport.addEventListener('wheel', onWheel, { passive: false });
   const onLinkClick = (event: MouseEvent): void => {
     const target = event.target;
     if (!(target instanceof Element) || !target.closest('a.cloudterm-link')) return;
     if (grid.mouseTracking !== 0 && !event.ctrlKey && !event.metaKey) event.preventDefault();
   };
-  renderer.viewport.addEventListener('click', onLinkClick);
+  const rootEvs: [string, EventListener, AddEventListenerOptions?][] = [
+    ['mousedown', onMouseDown as EventListener],
+    ['mousemove', onMouseMove as EventListener],
+    ['mouseup', onMouseReportUp as EventListener],
+    ['wheel', onWheel as EventListener, { passive: false }],
+    ['click', onLinkClick as EventListener],
+  ];
+  for (const [t, fn, o] of rootEvs) renderer.root.addEventListener(t, fn, o);
 
-  // Auto-focus on mount so users can type immediately.
-  input.focus();
+  input?.focus();
+
+  const screenText = (): string => {
+    const base = grid.trimmed + grid.scrollback.length;
+    const lines: string[] = [];
+    for (let r = 0; r < grid.rows; r++) lines.push(grid.lineText(base + r));
+    while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    return lines.join('\n');
+  };
+
+  type Waiter = {
+    pattern: string | RegExp;
+    resolve: (text: string) => void;
+    reject: (err: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  };
+  type IdleWaiter = {
+    idleMs: number;
+    resolve: (text: string) => void;
+    reject: (err: Error) => void;
+    idleTimer: ReturnType<typeof setTimeout>;
+    maxTimer: ReturnType<typeof setTimeout>;
+  };
+  const waiters: Waiter[] = [];
+  const idleWaiters: IdleWaiter[] = [];
+
+  const armTimeout = <T extends { reject: (e: Error) => void }>(list: T[], item: T, ms: number, label: string, onExpire?: () => void) =>
+    setTimeout(() => {
+      const i = list.indexOf(item);
+      if (i >= 0) list.splice(i, 1);
+      onExpire?.();
+      item.reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+
+  const matchesPattern = (text: string, pattern: string | RegExp): boolean =>
+    typeof pattern === 'string' ? text.includes(pattern) : ((pattern.lastIndex = 0), pattern.test(text));
+
+  const notifyWrite = (): void => {
+    if (waiters.length > 0) {
+      const text = screenText();
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        const w = waiters[i]!;
+        if (matchesPattern(text, w.pattern)) {
+          clearTimeout(w.timer);
+          waiters.splice(i, 1);
+          w.resolve(text);
+        }
+      }
+    }
+    for (const w of idleWaiters) {
+      clearTimeout(w.idleTimer);
+      w.idleTimer = setTimeout(() => {
+        const idx = idleWaiters.indexOf(w);
+        if (idx >= 0) idleWaiters.splice(idx, 1);
+        clearTimeout(w.maxTimer);
+        w.resolve(screenText());
+      }, w.idleMs);
+    }
+  };
 
   let searchCursor = -1;
   let searchKey = '';
@@ -596,16 +695,11 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
     write(data) {
       if (typeof data === 'string') parser.writeString(data);
       else parser.writeBytes(data);
-      // Prune stale predictions once per server write. In-flight keystrokes
-      // that never got echoed will fall off within ttlMs (e.g. password
-      // prompt where the shell has `stty -echo`).
       if (predictions) predictions.prune(performance.now());
-      // Force a paint when predictions are active so the overlay refreshes
-      // (a prediction may have been consumed and its ghost needs removal)
-      // even if grid had no new dirty lines this batch.
       const force = predictions !== null && predictions.size > 0;
       if (data.length <= 64 && !rafPending && performance.now() - lastInputAt < 120) scheduleImmediatePaint(force);
       else schedulePaint(force);
+      notifyWrite();
     },
     fit() {
       if (renderer.fit()) {
@@ -614,7 +708,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       renderer.paint();
     },
     focus() {
-      input.focus();
+      input?.focus();
     },
     setTheme(partial) {
       renderer.setTheme(partial);
@@ -652,8 +746,59 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       grid.restore(data);
       renderer.paint();
     },
+    getBlocks() {
+      return grid.getBlocks();
+    },
+    snapshot() {
+      return {
+        text: screenText(),
+        cols: grid.cols,
+        rows: grid.rows,
+        cursor: { row: grid.cursorRow, col: grid.cursorCol, visible: grid.cursorVisible },
+        altScreen: grid.inAltScreen,
+        kittyKeyboardFlags: grid.kittyKeyboardFlags,
+        blocks: grid.getBlocks(),
+      };
+    },
+    waitFor(pattern, waitOpts) {
+      const text = screenText();
+      if (matchesPattern(text, pattern)) return Promise.resolve(text);
+      const ms = waitOpts?.timeoutMs ?? 10_000;
+      return new Promise<string>((resolve, reject) => {
+        const w: Waiter = { pattern, resolve, reject, timer: undefined as unknown as ReturnType<typeof setTimeout> };
+        w.timer = armTimeout(waiters, w, ms, 'waitFor');
+        waiters.push(w);
+      });
+    },
+    waitForIdle(idleMs = 150, timeoutMs = 10_000) {
+      return new Promise<string>((resolve, reject) => {
+        const w: IdleWaiter = {
+          idleMs,
+          resolve,
+          reject,
+          idleTimer: setTimeout(() => {
+            const idx = idleWaiters.indexOf(w);
+            if (idx >= 0) idleWaiters.splice(idx, 1);
+            clearTimeout(w.maxTimer);
+            resolve(screenText());
+          }, idleMs),
+          maxTimer: undefined as unknown as ReturnType<typeof setTimeout>,
+        };
+        w.maxTimer = armTimeout(idleWaiters, w, timeoutMs, 'waitForIdle', () => clearTimeout(w.idleTimer));
+        idleWaiters.push(w);
+      });
+    },
     destroy() {
       destroyed = true;
+      for (const w of waiters.splice(0)) {
+        clearTimeout(w.timer);
+        w.reject(new Error('Terminal destroyed'));
+      }
+      for (const w of idleWaiters.splice(0)) {
+        clearTimeout(w.idleTimer);
+        clearTimeout(w.maxTimer);
+        w.reject(new Error('Terminal destroyed'));
+      }
       if (syncTimer !== null) {
         clearTimeout(syncTimer);
         syncTimer = null;
@@ -664,12 +809,8 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       }
       ro.disconnect();
       el.removeEventListener('mouseup', onMouseUp);
-      renderer.viewport.removeEventListener('mousedown', onMouseDown);
-      renderer.viewport.removeEventListener('mousemove', onMouseMove);
-      renderer.viewport.removeEventListener('mouseup', onMouseReportUp);
-      renderer.viewport.removeEventListener('wheel', onWheel);
-      renderer.viewport.removeEventListener('click', onLinkClick);
-      input.destroy();
+      for (const [t, fn] of rootEvs) renderer.root.removeEventListener(t, fn);
+      input?.destroy();
       renderer.destroy();
     },
     get cols() {
@@ -683,7 +824,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
   return term;
 }
 
-const VERSION_STRING = '0.0.17';
+const VERSION_STRING = '0.0.19';
 
 function hexToXtermRgb(hex: string): string {
   let h = hex.trim();

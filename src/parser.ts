@@ -25,18 +25,35 @@ function cachedColorAttr(kind: number, color: number): CellAttr {
   const key = kind * 0x4000000 + color;
   let existing = colorCache.get(key);
   if (!existing) {
-    if (colorCache.size >= 4096) colorCache.clear();
-    existing = Object.freeze({
+    if (colorCache.size >= 8192) colorCache.clear();
+    existing = {
       fg: kind === 1 ? -1 : color,
       bg: kind === 1 ? color : -1,
       bold: kind === 2,
       italic: false,
       underline: false,
       reverse: false,
-    });
+    };
     colorCache.set(key, existing);
   }
   return existing;
+}
+
+const PAIR_CACHE_SIZE = 512;
+const pairFg = new Int32Array(PAIR_CACHE_SIZE).fill(-2);
+const pairBg = new Int32Array(PAIR_CACHE_SIZE).fill(-2);
+const pairAttr: (CellAttr | undefined)[] = new Array(PAIR_CACHE_SIZE);
+
+function plainPairAttr(fg: number, bg: number): CellAttr {
+  if (bg === -1) return cachedColorAttr(0, fg);
+  if (fg === -1) return cachedColorAttr(1, bg);
+  const slot = ((fg * 2654435761) ^ (bg * 2246822519)) & (PAIR_CACHE_SIZE - 1);
+  if (pairFg[slot] === fg && pairBg[slot] === bg) return pairAttr[slot]!;
+  const a: CellAttr = { fg, bg, bold: false, italic: false, underline: false, reverse: false };
+  pairFg[slot] = fg;
+  pairBg[slot] = bg;
+  pairAttr[slot] = a;
+  return a;
 }
 
 function canonicalAttr(attr: CellAttr): CellAttr {
@@ -44,28 +61,32 @@ function canonicalAttr(attr: CellAttr): CellAttr {
     if (!attr.bold && attr.bg === -1) return cachedColorAttr(0, attr.fg);
     if (!attr.bold && attr.fg === -1) return cachedColorAttr(1, attr.bg);
     if (attr.bold && attr.bg === -1) return cachedColorAttr(2, attr.fg);
+    if (!attr.bold) return plainPairAttr(attr.fg, attr.bg);
   }
   const key = `${attr.fg},${attr.bg},${+attr.bold}${+attr.italic}${+attr.underline}${+attr.reverse},${attr.link ?? ''}`;
   if (key === '-1,-1,0000,') return DEFAULT_ATTR;
   const existing = cache.get(key);
   if (existing) return existing;
   if (cache.size >= 4096) cache.clear();
-  const canonical = Object.freeze({ ...attr });
+  const canonical = { ...attr };
   cache.set(key, canonical);
   return canonical;
 }
 
 function withColor(base: CellAttr, isFg: boolean, color: number): CellAttr {
   if (!base.italic && !base.underline && !base.reverse && base.link === undefined) {
-    if (!base.bold && isFg && base.bg === -1) return cachedColorAttr(0, color);
-    if (!base.bold && !isFg && base.fg === -1) return cachedColorAttr(1, color);
-    if (base.bold && isFg && base.bg === -1) return cachedColorAttr(2, color);
+    if (!base.bold) {
+      return isFg ? plainPairAttr(color, base.bg) : plainPairAttr(base.fg, color);
+    }
+    if (isFg && base.bg === -1) return cachedColorAttr(2, color);
   }
   const next: CellAttr = { ...base };
   if (isFg) next.fg = color;
   else next.bg = color;
   return canonicalAttr(next);
 }
+
+const FAST_P = new Int32Array(12);
 
 const quickSgrCache = new Map<CellAttr, (CellAttr | undefined)[]>();
 
@@ -160,6 +181,11 @@ export interface ParserSink {
   setTabStop?(): void;
   clearTabStop?(mode: number): void;
   setSynchronizedOutput?(enabled: boolean): void;
+  shellIntegration?(mark: 'A' | 'B' | 'C' | 'D', exitCode?: number): void;
+  kittyKeyboardPush?(flags: number): void;
+  kittyKeyboardPop?(count: number): void;
+  kittyKeyboardSet?(flags: number, mode: number): void;
+  kittyKeyboardQuery?(): void;
   primaryDeviceAttributes?(): void;
   secondaryDeviceAttributes?(): void;
   tertiaryDeviceAttributes?(): void;
@@ -239,87 +265,86 @@ export class AnsiParser {
     }
     while (index < text.length) {
       const first = text.charCodeAt(index);
-      if (this.state === S_GROUND && first === 0x1b && text.charCodeAt(index + 1) === 0x5b && this.attr.link === undefined) {
-        let end = index + 2;
-        let p0 = -1;
-        let p1 = -1;
-        let p2 = -1;
-        let p3 = -1;
-        let p4 = -1;
-        let pCount = 0;
-        let cur = -1;
-        let overflow = false;
-        while (end < text.length) {
-          const part = text.charCodeAt(end);
-          if (part >= 0x30 && part <= 0x39) {
-            cur = (cur < 0 ? 0 : cur) * 10 + part - 0x30;
-            end++;
-            continue;
+      if (this.state === S_GROUND) {
+        if (first === 0x0d) {
+          this.sink.carriageReturn();
+          index += 1;
+          if (index < text.length && text.charCodeAt(index) === 0x0a) {
+            this.sink.lineFeed();
+            index += 1;
           }
-          if (part === 0x3b) {
-            if (pCount === 0) p0 = cur;
-            else if (pCount === 1) p1 = cur;
-            else if (pCount === 2) p2 = cur;
-            else if (pCount === 3) p3 = cur;
-            else if (pCount === 4) p4 = cur;
-            else overflow = true;
-            pCount++;
-            cur = -1;
-            end++;
-            continue;
-          }
-          break;
-        }
-        const finalCode = text.charCodeAt(end);
-        if (!overflow && finalCode === 0x48 && pCount <= 1) {
-          const r = pCount === 0 ? (cur < 0 ? 1 : cur) : (p0 < 0 ? 1 : p0);
-          const c = pCount === 0 ? 1 : (cur < 0 ? 1 : cur);
-          this.sink.cursorPosition(r, c);
-          index = end + 1;
           continue;
         }
-        if (!overflow && finalCode === 0x4b && pCount === 0) {
-          this.sink.eraseInLine(cur < 0 ? 0 : cur);
-          index = end + 1;
+        if (first === 0x0a) {
+          this.sink.lineFeed();
+          index += 1;
           continue;
         }
-        if (!overflow && finalCode === 0x6d) {
-          if (pCount === 0) {
-            const next = cur < 0 || cur === 0 ? DEFAULT_ATTR : quickSgr(this.attr, cur);
-            if (next) {
-              this.sink.setAttr((this.attr = next));
-              index = end + 1;
+        if (first === 0x1b && text.charCodeAt(index + 1) === 0x5b && this.attr.link === undefined) {
+          let end = index + 2;
+          let pCount = 0;
+          let cur = -1;
+          let overflow = false;
+          while (end < text.length) {
+            const part = text.charCodeAt(end);
+            if (part >= 0x30 && part <= 0x39) {
+              cur = (cur < 0 ? 0 : cur) * 10 + part - 0x30;
+              end++;
               continue;
             }
-          } else if (pCount === 1) {
-            const n0 = p0 < 0 || p0 === 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
-            const n1 = cur < 0 || cur === 0 ? DEFAULT_ATTR : n0 && quickSgr(n0, cur);
-            if (n1) {
-              this.sink.setAttr((this.attr = n1));
-              index = end + 1;
+            if (part === 0x3b) {
+              if (pCount < 11) FAST_P[pCount] = cur;
+              else overflow = true;
+              pCount++;
+              cur = -1;
+              end++;
               continue;
             }
-          } else if (pCount === 2 && (p0 === 38 || p0 === 48) && p1 === 5 && cur >= 0 && cur <= 255) {
-            this.sink.setAttr((this.attr = withColor(this.attr, p0 === 38, cur)));
+            break;
+          }
+          const finalCode = text.charCodeAt(end);
+          if (!overflow && finalCode === 0x48 && pCount <= 1) {
+            const r = pCount === 0 ? (cur < 0 ? 1 : cur) : (FAST_P[0]! < 0 ? 1 : FAST_P[0]!);
+            const c = pCount === 0 ? 1 : (cur < 0 ? 1 : cur);
+            this.sink.cursorPosition(r, c);
             index = end + 1;
             continue;
-          } else if (pCount === 4 && (p0 === 38 || p0 === 48) && p1 === 2) {
-            const rgb = 0x01000000 | ((p2 & 0xff) << 16) | ((p3 & 0xff) << 8) | (cur & 0xff);
-            this.sink.setAttr((this.attr = withColor(this.attr, p0 === 38, rgb)));
+          }
+          if (!overflow && finalCode === 0x4b && pCount === 0) {
+            this.sink.eraseInLine(cur < 0 ? 0 : cur);
             index = end + 1;
             continue;
-          } else if (pCount === 5 && (p1 === 38 || p1 === 48) && p2 === 2) {
-            const base = p0 < 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
-            if (base) {
-              const rgb = 0x01000000 | ((p3 & 0xff) << 16) | ((p4 & 0xff) << 8) | (cur & 0xff);
-              this.sink.setAttr((this.attr = withColor(base, p1 === 38, rgb)));
-              index = end + 1;
-              continue;
+          }
+          if (!overflow && finalCode === 0x6d) {
+            FAST_P[pCount] = cur;
+            const total = pCount + 1;
+            let a: CellAttr | null = this.attr;
+            let i = 0;
+            while (i < total && a) {
+              const p = FAST_P[i]!;
+              if (p <= 0) {
+                a = DEFAULT_ATTR;
+                i++;
+              } else if ((p === 38 || p === 48) && i + 2 < total && FAST_P[i + 1] === 5 && FAST_P[i + 2]! >= 0 && FAST_P[i + 2]! <= 255) {
+                a = withColor(a, p === 38, FAST_P[i + 2]!);
+                i += 3;
+              } else if ((p === 38 || p === 48) && i + 4 < total && FAST_P[i + 1] === 2) {
+                const rgb = 0x01000000 | ((FAST_P[i + 2]! & 0xff) << 16) | ((FAST_P[i + 3]! & 0xff) << 8) | (FAST_P[i + 4]! & 0xff);
+                if (i + 9 < total && (FAST_P[i + 5] === 38 || FAST_P[i + 5] === 48) && FAST_P[i + 5] !== p && FAST_P[i + 6] === 2 && !a.bold && !a.italic && !a.underline && !a.reverse) {
+                  const rgb2 = 0x01000000 | ((FAST_P[i + 7]! & 0xff) << 16) | ((FAST_P[i + 8]! & 0xff) << 8) | (FAST_P[i + 9]! & 0xff);
+                  a = plainPairAttr(p === 38 ? rgb : rgb2, p === 38 ? rgb2 : rgb);
+                  i += 10;
+                } else {
+                  a = withColor(a, p === 38, rgb);
+                  i += 5;
+                }
+              } else {
+                a = quickSgr(a, p);
+                i++;
+              }
             }
-          } else if (pCount === 3 && (p1 === 38 || p1 === 48) && p2 === 5 && cur >= 0 && cur <= 255) {
-            const base = p0 < 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
-            if (base) {
-              this.sink.setAttr((this.attr = withColor(base, p1 === 38, cur)));
+            if (a) {
+              this.sink.setAttr((this.attr = a));
               index = end + 1;
               continue;
             }
@@ -580,6 +605,19 @@ export class AnsiParser {
       this.sink.colorQuery?.('bg');
     } else if (ps === '12' && pt === '?') {
       this.sink.colorQuery?.('cursor');
+    } else if (ps === '133' && pt.length > 0) {
+      const mark = pt[0];
+      if (mark === 'A' || mark === 'B' || mark === 'C' || mark === 'D') {
+        let exitCode: number | undefined;
+        if (mark === 'D' && pt.length > 2 && pt[1] === ';') {
+          const raw = pt.slice(2).split(';')[0] ?? '';
+          if (raw !== '') {
+            const parsed = Number(raw);
+            if (Number.isFinite(parsed)) exitCode = parsed;
+          }
+        }
+        this.sink.shellIntegration?.(mark, exitCode);
+      }
     }
     this.state = S_GROUND;
   }
@@ -762,8 +800,11 @@ export class AnsiParser {
         this.sink.saveCursor();
         return;
       case 'u':
-        if (isPrivate) return;
-        this.sink.restoreCursor();
+        if (this.intermediate === '') this.sink.restoreCursor();
+        else if (this.intermediate === '>') this.sink.kittyKeyboardPush?.(this.p(0, 0));
+        else if (this.intermediate === '<') this.sink.kittyKeyboardPop?.(this.p(0, 1));
+        else if (this.intermediate === '=') this.sink.kittyKeyboardSet?.(this.p(0, 0), this.p(1, 1));
+        else if (this.intermediate === '?') this.sink.kittyKeyboardQuery?.();
         return;
       case 'c':
         if (this.intermediate === '>') {

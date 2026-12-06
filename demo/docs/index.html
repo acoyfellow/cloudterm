@@ -315,6 +315,15 @@
 
       pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
 
+      .tok-kw { color: #c792ea; }
+      .tok-type { color: #82aaff; }
+      .tok-str { color: #a3e6b4; }
+      .tok-num { color: #f7b267; }
+      .tok-fn { color: #7cc4ff; }
+      .tok-prop { color: #9cdcfe; }
+      .tok-com { color: #7b86a8; font-style: italic; }
+      .tok-var { color: #f4a261; }
+
       .copy-btn {
         position: absolute;
         top: 10px;
@@ -407,6 +416,8 @@
         </div>
         <div class="sky-links">
           <a href="/">demo</a>
+          <a href="/tui">tui</a>
+          <a href="/repl">repl</a>
           <a href="/docs" class="here">docs</a>
           <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noreferrer">github</a>
         </div>
@@ -427,8 +438,9 @@
           </nav>
           <div class="rail-meta">
             <span>Package: cloudterm@0.0.18</span>
-            <span>Size: 19.5 KB gz · 0 WASM</span>
+            <span>Size: 22.1 KB gz · 0 WASM</span>
             <a href="/llms.txt">Read llms.txt →</a>
+            <a href="/tui">Open TUI studio →</a>
             <a href="/">Open live demo →</a>
           </div>
         </div>
@@ -565,14 +577,17 @@ term.focus();</code></pre>
 }
 
 interface MountOptions {
-  onData: (data: Uint8Array) => void;
+  onData?: (data: Uint8Array) => void;
   onResize?: (cols: number, rows: number) => void;
   onTitle?: (title: string) => void;
   onCwd?: (uri: string) => void;
   onClipboard?: (text: string, selection: string) => void;
+  onBlock?: (block: CommandBlock) => void;
   theme?: Partial&lt;Theme&gt;;
   maxScrollback?: number;
   predictionMode?: 'off' | 'auto';
+  interactive?: boolean;
+  autoHeight?: boolean | AutoHeightOptions;
 }
 
 interface Terminal {
@@ -587,6 +602,10 @@ interface Terminal {
   clearSearch(): void;
   serialize(): string;
   restore(data: string): void;
+  getBlocks(): CommandBlock[];
+  snapshot(): TerminalSnapshot;
+  waitFor(pattern: string | RegExp, opts?: WaitForOptions): Promise&lt;string&gt;;
+  waitForIdle(idleMs?: number, timeoutMs?: number): Promise&lt;string&gt;;
   readonly cols: number;
   readonly rows: number;
 }</code></pre>
@@ -605,7 +624,7 @@ interface Terminal {
             <li><strong>Buffers &amp; reflow:</strong> Main screen with real resize reflow (<code>reflowMain</code>), ring-buffer scrollback (default 10,000 rows), <code>CSI 3 J</code> clear scrollback, alternate screen (<code>?1049</code>, <code>?47</code>, <code>?1048</code>).</li>
             <li><strong>Colors &amp; graphics:</strong> SGR 16-color, 256-color, 24-bit truecolor (65,536 attr entries via 16-bit cell packing), bold/italic/underline/reverse, DEC Special Graphics (<code>ESC ( 0</code> / <code>ESC ( B</code>).</li>
             <li><strong>Layout &amp; editing:</strong> Scroll regions (<code>DECSTBM</code>), insert/delete/erase lines &amp; chars, custom tab stops (<code>HTS</code> / <code>TBC</code>), wide CJK &amp; emoji cells, combining marks, deferred auto-wrap (<code>?7</code>).</li>
-            <li><strong>Synchronization &amp; queries:</strong> Synchronized output (<code>?2026</code>), DECCKM (<code>?1</code>), bracketed paste (<code>?2004</code>), legacy + SGR mouse (<code>?9</code>/<code>?1000</code>/<code>?1002</code>/<code>?1003</code>/<code>?1006</code>), OSC 0/2/7/8/10/11/12/52, DA1/DA2/DA3, DSR 5n/6n, XTVERSION.</li>
+            <li><strong>Synchronization &amp; protocols:</strong> Synchronized output (<code>?2026</code>), OSC 133 semantic command blocks (<code>A/B/C/D;exit</code> with DOM <code>data-block-*</code> attributes), Kitty keyboard protocol (<code>CSI &gt; &lt; = ? u</code> with disambiguated <code>Shift+Enter</code>, <code>Ctrl+Enter</code>, <code>Escape</code>), DECCKM (<code>?1</code>), bracketed paste (<code>?2004</code>), legacy + SGR mouse (<code>?9</code>/<code>?1000</code>/<code>?1002</code>/<code>?1003</code>/<code>?1006</code>), OSC 0/2/7/8/10/11/12/52, DA1/DA2/DA3, DSR 5n/6n, XTVERSION.</li>
           </ul>
         </section>
 
@@ -620,10 +639,16 @@ interface Terminal {
           </p>
           <div class="code-wrap">
             <button class="copy-btn" data-copy>copy</button>
-            <pre><code>const visibleText = document.querySelector('#terminal')?.innerText;
+            <pre><code>const term = await mount(el, {
+  interactive: false,
+  autoHeight: { minRows: 2, maxRows: 12 },
+  onBlock(block) {
+    console.log(block.command, block.exitCode, block.output);
+  },
+});
 
-const rows = [...document.querySelectorAll('#terminal .cloudterm-line')]
-  .map((el) => el.textContent ?? '');</code></pre>
+await term.waitFor('Deployed');
+const snap = term.snapshot();</code></pre>
           </div>
           <p>
             Machine-readable package docs are served at <a href="/llms.txt">/llms.txt</a>.
@@ -690,9 +715,91 @@ const rows = [...document.querySelectorAll('#terminal .cloudterm-line')]
       try { saved = localStorage.getItem('cloudterm:skin'); } catch {}
       applySkin(q || saved || 'horizon');
 
+      const KW = new Set([
+        'import', 'from', 'export', 'const', 'let', 'var', 'await', 'async', 'function',
+        'interface', 'type', 'readonly', 'new', 'return', 'true', 'false', 'null', 'void',
+        'npm', 'bun', 'pnpm', 'install', 'add',
+      ]);
+      const TYPES = new Set([
+        'Theme', 'MountOptions', 'Terminal', 'SearchOptions', 'SearchMatch', 'CommandBlock',
+        'AutoHeightOptions', 'TerminalSnapshot', 'WaitForOptions', 'Uint8Array', 'HTMLElement',
+        'Promise', 'Partial', 'RegExp', 'WebSocket', 'TextDecoder', 'string', 'number', 'boolean',
+      ]);
+
+      function escHtml(s) {
+        return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      }
+
+      function highlightCode(src) {
+        let out = '';
+        let i = 0;
+        const n = src.length;
+        const isIdentStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c === '$';
+        const isIdent = (c) => isIdentStart(c) || (c >= '0' && c <= '9') || c === '-';
+        const isDigit = (c) => c >= '0' && c <= '9';
+        while (i < n) {
+          const ch = src[i];
+          if (ch === "'" || ch === '"' || ch === '`') {
+            const q = ch;
+            let j = i + 1;
+            while (j < n && src[j] !== q) {
+              if (src[j] === '\\') j++;
+              j++;
+            }
+            if (j < n) j++;
+            out += '<span class="tok-str">' + escHtml(src.slice(i, j)) + '</span>';
+            i = j;
+            continue;
+          }
+          if (ch === '-' && src[i + 1] === '-') {
+            let j = i + 2;
+            while (j < n && isIdent(src[j])) j++;
+            out += '<span class="tok-var">' + escHtml(src.slice(i, j)) + '</span>';
+            i = j;
+            continue;
+          }
+          if (ch === '#' && i + 1 < n && isIdent(src[i + 1])) {
+            let j = i + 1;
+            while (j < n && isIdent(src[j])) j++;
+            out += '<span class="tok-num">' + escHtml(src.slice(i, j)) + '</span>';
+            i = j;
+            continue;
+          }
+          if (isDigit(ch) && (i === 0 || !isIdent(src[i - 1]))) {
+            let j = i + 1;
+            while (j < n && (isDigit(src[j]) || src[j] === '.' || src[j] === '_')) j++;
+            out += '<span class="tok-num">' + escHtml(src.slice(i, j)) + '</span>';
+            i = j;
+            continue;
+          }
+          if (isIdentStart(ch)) {
+            let j = i + 1;
+            while (j < n && isIdent(src[j])) j++;
+            const word = src.slice(i, j);
+            if (KW.has(word)) out += '<span class="tok-kw">' + escHtml(word) + '</span>';
+            else if (TYPES.has(word)) out += '<span class="tok-type">' + escHtml(word) + '</span>';
+            else if (src[j] === '(') out += '<span class="tok-fn">' + escHtml(word) + '</span>';
+            else if (src[j] === ':' || (src[j] === '?' && src[j + 1] === ':')) out += '<span class="tok-prop">' + escHtml(word) + '</span>';
+            else out += escHtml(word);
+            i = j;
+            continue;
+          }
+          out += escHtml(ch);
+          i++;
+        }
+        return out;
+      }
+
+      for (const el of document.querySelectorAll('pre code')) {
+        const raw = el.textContent ?? '';
+        el.dataset.raw = raw;
+        el.innerHTML = highlightCode(raw);
+      }
+
       for (const btn of document.querySelectorAll('[data-copy]')) {
         btn.onclick = async () => {
-          const code = btn.parentElement?.querySelector('code')?.textContent ?? '';
+          const codeEl = btn.parentElement?.querySelector('code');
+          const code = codeEl?.dataset.raw ?? codeEl?.textContent ?? '';
           try {
             await navigator.clipboard.writeText(code);
             btn.textContent = 'copied';

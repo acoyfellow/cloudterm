@@ -1,32 +1,13 @@
-// DOM renderer. Pretext-aware measurement. Line virtualization.
-//
-// Host layout (all inside the mount element):
-//   .cloudterm                     position:relative, scrolls via inner viewport
-//     .cloudterm-viewport          overflow:auto
-//       .cloudterm-sizer           height = totalLines * lineHeight (absolute spacer)
-//       .cloudterm-surface         absolute, translated by scrollTop, contains visible line divs
-//         .cloudterm-cursor        single long-lived element at surface root
-//     textarea.cloudterm-input     offscreen
-//
-// Each line is a <div class="cloudterm-line"> with absolute top.
-// Inside each line, runs of same-styled text are <span>s.
-//
-// The cursor is a single surface-level <span class="cloudterm-cursor"> that
-// never moves out of the DOM. Every paint repositions its top/left/width/
-// height. This decouples cursor rendering from line rebuilds: a cursor
-// blink or same-line cursor move does not rebuild any line.
-//
-// Per-line virtualization: only lines whose absolute index lies in the
-// viewport (plus overscan) have a div in the DOM. Of those, only lines
-// that Grid marked dirty since the last paint are rebuilt. Lines newly
-// entering the visible range build regardless (they have no div yet).
-
 import { prepare, layout } from '@chenglou/pretext';
 import type { CellAttr } from './parser.js';
 import type { RenderLine } from './grid.js';
 import { Grid } from './grid.js';
-import { wcwidth } from './wcwidth.js';
 import type { PredictionBuffer } from './predict.js';
+
+export interface AutoHeightOptions {
+  minRows?: number;
+  maxRows?: number;
+}
 
 export interface Theme {
   background: string;
@@ -58,34 +39,25 @@ const PALETTE_16 = [
   '#3b8eea', '#d670d6', '#29b8db', '#ffffff',
 ];
 
-function rgbHex(r: number, g: number, b: number): string {
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-}
-
-function xterm256Color(n: number, palette?: readonly string[]): string {
-  if (n < 16) return palette?.[n] ?? PALETTE_16[n]!;
+const HEX2: readonly string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const XTERM_256: readonly string[] = Array.from({ length: 256 }, (_, n) => {
+  if (n < 16) return PALETTE_16[n]!;
   if (n >= 232) {
-    const v = 8 + (n - 232) * 10;
-    return rgbHex(v, v, v);
+    const v = HEX2[8 + (n - 232) * 10]!;
+    return '#' + v + v + v;
   }
   const i = n - 16;
-  const map = [0, 95, 135, 175, 215, 255];
-  return rgbHex(map[i / 36 | 0]!, map[i % 36 / 6 | 0]!, map[i % 6]!);
-}
-
-const truecolorCache = new Map<number, string>();
+  const m = [0, 95, 135, 175, 215, 255];
+  return '#' + HEX2[m[i / 36 | 0]!]! + HEX2[m[i % 36 / 6 | 0]!]! + HEX2[m[i % 6]!]!;
+});
 
 function colorOf(n: number, fallback: string, palette?: readonly string[]): string {
   if (n < 0) return fallback;
   if (n & 0x01000000) {
-    const cached = truecolorCache.get(n);
-    if (cached) return cached;
-    const color = rgbHex((n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
-    if (truecolorCache.size >= 4096) truecolorCache.clear();
-    truecolorCache.set(n, color);
-    return color;
+    return '#' + HEX2[(n >> 16) & 0xff]! + HEX2[(n >> 8) & 0xff]! + HEX2[n & 0xff]!;
   }
-  if (n < 256) return xterm256Color(n, palette);
+  if (n < 16) return palette?.[n] ?? PALETTE_16[n]!;
+  if (n < 256) return XTERM_256[n]!;
   return fallback;
 }
 
@@ -108,8 +80,9 @@ export class DomRenderer {
 
   root: HTMLDivElement;
   viewport: HTMLDivElement;
-  sizer: HTMLDivElement;
+  thumb: HTMLDivElement;
   surface: HTMLDivElement;
+  linesEl: HTMLDivElement;
   cursorEl: HTMLSpanElement;
   searchEl: HTMLSpanElement;
   predictLayer: HTMLDivElement;
@@ -123,6 +96,7 @@ export class DomRenderer {
   private measureCtx: CanvasRenderingContext2D | null = null;
   private measureFont = '';
   private themeVersion = 0;
+  private lastAttrEpoch = 0;
 
   // Virtualization: track rendered line indexes -> their divs.
   private rendered = new Map<number, HTMLDivElement>();
@@ -131,16 +105,16 @@ export class DomRenderer {
   private hadPredictions = false;
   private runState = new WeakMap<HTMLElement, { key: string | number; text: string; styled: boolean; linked: boolean }>();
   private lineTop = new WeakMap<HTMLElement, number>();
-  private styles = new Map<string, string>();
   private gridCssW1: (string | undefined)[] = [];
-  private gridCssW2: (string | undefined)[] = [];
-  private attrIds = new WeakMap<CellAttr, number>();
-  private nextAttrId = 0;
+  private gridCssWide = new Map<number, string>();
   private lastTargetHeight = -1;
   private lastVpHeight = 0;
   private lastScrollTop = 0;
-  private expectedScrollTop = -1;
+  private scrollPos = 0;
+  private lastThumbKey = '';
+  private lastLinesY = Number.NaN;
   private lastTrimmed = -1;
+  private lastPaintedScrollTop = -1;
   private lastFirst = -1;
   private lastLast = -1;
   private lastCursorKey = '';
@@ -149,56 +123,74 @@ export class DomRenderer {
   // Optional speculative-echo overlay. When set, paint() rebuilds the overlay
   // layer from this buffer on every frame. Items are small (0-5 typical).
   predictions: PredictionBuffer | null = null;
+  private stripDivs = new WeakSet<HTMLDivElement>();
+  private stripText = new WeakMap<HTMLDivElement, string>();
+  autoHeight: AutoHeightOptions | null = null;
+  private lastAutoHeightPx = -1;
 
   constructor(host: HTMLElement, grid: Grid, theme: Theme) {
     this.host = host;
     this.grid = grid;
     this.theme = theme;
-    this.root = document.createElement('div');
-    this.root.className = 'cloudterm';
-    this.viewport = document.createElement('div');
-    this.viewport.className = 'cloudterm-viewport';
-    this.sizer = document.createElement('div');
-    this.sizer.className = 'cloudterm-sizer';
-    this.surface = document.createElement('div');
-    this.surface.className = 'cloudterm-surface';
-    // Single long-lived cursor element. Positioned absolutely at surface
-    // root so same-line cursor moves never touch a line div. Styling
-    // (color, blend mode) lives in the CSS class.
-    this.cursorEl = document.createElement('span');
-    this.cursorEl.className = 'cloudterm-cursor';
-    this.searchEl = document.createElement('span');
-    this.searchEl.className = 'cloudterm-search-match';
-    // Prediction overlay lives above lines, below cursor's blend layer. Its
-    // children are absolute-positioned ghost glyphs rebuilt every paint.
-    this.predictLayer = document.createElement('div');
-    this.predictLayer.className = 'cloudterm-predictions';
-    this.viewport.appendChild(this.sizer);
-    this.viewport.appendChild(this.surface);
-    this.surface.appendChild(this.predictLayer);
-    this.surface.appendChild(this.searchEl);
-    this.surface.appendChild(this.cursorEl);
+    const el = <K extends keyof HTMLElementTagNameMap>(t: K, c: string) => {
+      const n = document.createElement(t);
+      n.className = c;
+      return n;
+    };
+    this.root = el('div', 'cloudterm');
+    this.viewport = el('div', 'cloudterm-viewport');
+    this.thumb = el('div', 'cloudterm-thumb');
+    this.surface = el('div', 'cloudterm-surface');
+    this.linesEl = el('div', 'cloudterm-lines');
+    this.cursorEl = el('span', 'cloudterm-cursor');
+    this.searchEl = el('span', 'cloudterm-search-match');
+    this.predictLayer = el('div', 'cloudterm-predictions');
+    this.surface.append(this.linesEl, this.predictLayer, this.searchEl, this.cursorEl);
+    this.viewport.append(this.surface, this.thumb);
     this.root.appendChild(this.viewport);
+
+    const maxScroll = () => Math.max(0, this.grid.totalLines() * this.lineHeight - (this.lastVpHeight || this.viewport.clientHeight || this.grid.rows * this.lineHeight));
+    const clampScroll = (v: number) => Math.max(0, Math.min(maxScroll(), Number(v) || 0));
+    const userScroll = (v: number) => {
+      const next = clampScroll(v);
+      this.scrollPos = this.lastScrollTop = next;
+      this.stickBottom = next >= maxScroll() - 2;
+      this.paint();
+    };
+    Object.defineProperties(this.viewport, {
+      scrollHeight: {
+        configurable: true,
+        get: () => Math.max(this.lastVpHeight || this.viewport.clientHeight, this.grid.totalLines() * this.lineHeight),
+      },
+      scrollTop: {
+        configurable: true,
+        get: () => this.scrollPos,
+        set: (v: number) => { this.scrollPos = this.lastScrollTop = clampScroll(v); },
+      },
+    });
+
+    this.viewport.addEventListener('wheel', (e) => {
+      if (this.grid.mouseTracking || e.ctrlKey || maxScroll() <= 0) return;
+      e.preventDefault();
+      userScroll(this.scrollPos + e.deltaY);
+    }, { passive: false });
+
+    this.thumb.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const y0 = e.clientY;
+      const s0 = this.scrollPos;
+      const vpH = this.lastVpHeight || this.viewport.clientHeight || this.grid.rows * this.lineHeight;
+      const max = Math.max(1, maxScroll());
+      const track = Math.max(1, vpH - Math.max(24, Math.round((vpH / (vpH + max)) * vpH)));
+      const move = (mv: MouseEvent) => userScroll(s0 + ((mv.clientY - y0) / track) * max);
+      const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+      addEventListener('mousemove', move);
+      addEventListener('mouseup', up);
+    });
+
     this.host.appendChild(this.root);
 
     this.applyTheme();
-
-    this.viewport.addEventListener('scroll', () => {
-      if (this.fitting) return;
-      const vp = this.viewport;
-      const st = vp.scrollTop;
-      if (this.expectedScrollTop >= 0 && Math.abs(st - this.expectedScrollTop) < 1.5) {
-        this.expectedScrollTop = -1;
-        this.lastScrollTop = st;
-        return;
-      }
-      this.expectedScrollTop = -1;
-      const atBottom = st + vp.clientHeight >= vp.scrollHeight - this.lineHeight;
-      this.stickBottom = atBottom;
-      this.lastVpHeight = vp.clientHeight;
-      this.lastScrollTop = st;
-      this.paint();
-    });
   }
 
   applyTheme(): void {
@@ -225,9 +217,8 @@ export class DomRenderer {
   setTheme(partial: Partial<Theme>): void {
     this.theme = { ...this.theme, ...partial };
     this.themeVersion++;
-    this.styles.clear();
     this.gridCssW1.length = 0;
-    this.gridCssW2.length = 0;
+    this.gridCssWide.clear();
     this.lastCursorKey = '';
     this.lastSearchKey = '';
     this.lastTargetHeight = -1;
@@ -254,6 +245,10 @@ export class DomRenderer {
     } catch {
       this.lineHeight = Math.round(this.theme.fontSize * mult);
     }
+    if (this.viewport.offsetWidth > this.viewport.clientWidth) {
+      this.surface.style.right = `${this.viewport.offsetWidth - this.viewport.clientWidth}px`;
+    }
+    this.root.style.setProperty('--ct-row-h', `${this.lineHeight}px`);
     if (!this.measureCtx && typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
       this.measureCtx = canvas.getContext('2d');
@@ -269,14 +264,14 @@ export class DomRenderer {
         : Math.max(1, mW);
       if (nextWidth !== this.charWidth) {
         this.charWidth = nextWidth;
-        this.gridCssW2.length = 0;
+        this.gridCssWide.clear();
         this.themeVersion++;
       }
     }
   }
 
   private measureLineX(absLine: number, col: number): number {
-    if (!this.isProportional || col <= 0) return col * this.charWidth;
+    if (!this.isProportional || col <= 0 || !this.measureCtx) return col * this.charWidth;
     const line = this.grid.renderLine(absLine);
     const limit = Math.min(col, line.codes.length);
     let text = '';
@@ -286,53 +281,21 @@ export class DomRenderer {
       if (charCode === 0) continue;
       text += charCode < 128 ? String.fromCharCode(charCode) : line.strings[charCode - 128]!;
     }
-    const div = this.rendered.get(absLine);
-    if (div && typeof document !== 'undefined' && typeof document.createRange === 'function') {
-      const surfaceLeft = this.surface.getBoundingClientRect().left;
-      let remaining = text.length;
-      let lastText: Text | null = null;
-      let lastLen = 0;
-      const caretX = (node: Text, offset: number): number => {
-        const range = document.createRange();
-        range.setStart(node, offset);
-        range.setEnd(node, offset);
-        const rect = range.getBoundingClientRect();
-        return rect.height > 0 || rect.left > surfaceLeft ? rect.left - surfaceLeft : -1;
-      };
-      for (let child = div.firstChild; child; child = child.nextSibling) {
-        const textNode = child.nodeType === 3 ? (child as Text) : (child.firstChild as Text | null);
-        if (!textNode || textNode.nodeType !== 3) continue;
-        const len = textNode.data.length;
-        if (remaining <= len) {
-          const x = caretX(textNode, remaining);
-          if (x >= 0) return x;
-        }
-        remaining -= len;
-        lastText = textNode;
-        lastLen = len;
-      }
-      if (lastText) {
-        const x = caretX(lastText, lastLen);
-        if (x >= 0) {
-          const extraSpaces = Math.max(0, remaining) + Math.max(0, col - limit);
-          if (extraSpaces === 0) return x;
-          const spaceW = this.measureCtx ? (this.measureCtx.font = this.measureFont, this.measureCtx.measureText(' ').width) : this.charWidth;
-          return x + extraSpaces * spaceW;
-        }
-      }
-    }
-    if (!this.measureCtx) return col * this.charWidth;
     if (col > limit) text += ' '.repeat(col - limit);
     this.measureCtx.font = this.measureFont;
     return this.measureCtx.measureText(text).width;
   }
 
   computeGrid(): { cols: number; rows: number } {
-    const rect = this.viewport.getBoundingClientRect();
+    const rect = this.root.getBoundingClientRect();
     const w = rect.width - 2;
     const h = rect.height;
-    const cols = Math.max(1, Math.floor(w / this.charWidth));
-    const rows = Math.max(1, Math.floor(h / this.lineHeight));
+    const cols = w > 0 ? Math.max(1, Math.floor(w / this.charWidth)) : this.grid.cols;
+    const rows = h > 0
+      ? Math.max(1, Math.floor(h / this.lineHeight))
+      : this.autoHeight
+        ? Math.max(1, this.autoHeight.maxRows ?? this.grid.rows)
+        : 1;
     return { cols, rows };
   }
 
@@ -354,6 +317,13 @@ export class DomRenderer {
   }
 
   paint(): void {
+    if (this.lastAttrEpoch !== this.grid.attrEpoch) {
+      this.lastAttrEpoch = this.grid.attrEpoch;
+      this.themeVersion++;
+      this.gridCssW1.length = 0;
+      this.gridCssWide.clear();
+      this.grid.dirtyAll = true;
+    }
     const total = this.grid.totalLines();
     const targetHeight = total * this.lineHeight;
     const heightChanged = targetHeight !== this.lastTargetHeight;
@@ -364,23 +334,51 @@ export class DomRenderer {
       this.lastVpHeight = vpHeight;
     }
 
-    let scrollTop = this.lastScrollTop;
-    let pendingScrollTop = -1;
-    if (heightChanged) {
-      this.lastTargetHeight = targetHeight;
-      if (this.stickBottom) {
-        scrollTop = Math.max(0, targetHeight - vpHeight);
-        if (scrollTop !== this.lastScrollTop) {
-          pendingScrollTop = scrollTop;
-          this.lastScrollTop = scrollTop;
-        }
-      } else {
-        scrollTop = vp.scrollTop;
-        this.lastScrollTop = scrollTop;
+    if (this.autoHeight) {
+      const minR = Math.max(1, this.autoHeight.minRows ?? 1);
+      const maxR = Math.max(minR, this.autoHeight.maxRows ?? 24);
+      const desiredRows = Math.max(minR, Math.min(maxR, this.grid.usedLineCount()));
+      const desiredPx = desiredRows * this.lineHeight;
+      if (desiredPx !== this.lastAutoHeightPx) {
+        this.lastAutoHeightPx = desiredPx;
+        this.host.style.height = `${desiredPx}px`;
+        this.lastVpHeight = desiredPx;
+        vpHeight = desiredPx;
       }
-    } else if (!this.stickBottom) {
-      scrollTop = vp.scrollTop;
+    }
+
+    let scrollTop = this.lastScrollTop;
+    if (heightChanged) this.lastTargetHeight = targetHeight;
+    if (this.stickBottom) {
+      scrollTop = Math.max(0, targetHeight - vpHeight);
+      if (scrollTop !== this.lastScrollTop || vp.scrollTop !== scrollTop) {
+        this.fitting = true;
+        vp.scrollTop = scrollTop;
+        this.fitting = false;
+      }
+      this.scrollPos = scrollTop;
       this.lastScrollTop = scrollTop;
+    } else {
+      scrollTop = vp.scrollTop;
+      this.scrollPos = scrollTop;
+      this.lastScrollTop = scrollTop;
+    }
+
+    const maxScroll = targetHeight - vpHeight;
+    if (maxScroll <= 0) {
+      if (this.lastThumbKey !== '') {
+        this.lastThumbKey = '';
+        this.thumb.style.display = 'none';
+      }
+    } else {
+      const th = Math.max(24, Math.round((vpHeight / targetHeight) * vpHeight));
+      const ty = Math.round((scrollTop / maxScroll) * (vpHeight - th));
+      const key = `${ty}:${th}`;
+      if (key !== this.lastThumbKey) {
+        if (!this.lastThumbKey) this.thumb.style.display = 'block';
+        this.lastThumbKey = key;
+        this.thumb.style.transform = `translateY(${ty}px) scaleY(${(th / vpHeight).toFixed(4)})`;
+      }
     }
 
     const overscan = this.overscan ?? (this.stickBottom ? 0 : this.grid.rows);
@@ -393,12 +391,12 @@ export class DomRenderer {
 
     const { dirtyAll, dirtyLines } = this.grid.consumeDirty();
 
-    const sameWindow = first === this.lastFirst && last === this.lastLast && trimmed === this.lastTrimmed;
+    const sameWindow = first === this.lastFirst && last === this.lastLast && trimmed === this.lastTrimmed && scrollTop === this.lastPaintedScrollTop;
     if (sameWindow && !dirtyAll && dirtyLines.size <= 8) {
       for (const idx of dirtyLines) {
         if (idx < first || idx > last) continue;
         const existing = this.rendered.get(idx);
-        if (existing) this.renderLineInto(existing, this.grid.renderLine(idx));
+        if (existing) this.renderLineInto(existing, this.grid.renderLine(idx), idx);
       }
     } else {
       const reusable: HTMLDivElement[] = [];
@@ -420,10 +418,15 @@ export class DomRenderer {
 
       const inPlaceAll = firstExistingEl === null && reusable.length > 0;
       let reuseIdx = 0;
+      const firstTop = (first - trimmed) * this.lineHeight - scrollTop;
+      if (firstTop !== this.lastLinesY) {
+        this.lastLinesY = firstTop;
+        this.linesEl.style.transform = firstTop ? `translateY(${firstTop}px)` : '';
+      }
 
       for (let i = first; i <= last; i++) {
         const existing = this.rendered.get(i);
-        const topPx = (i - trimmed) * this.lineHeight;
+        const topPx = (i - trimmed) * this.lineHeight - scrollTop;
         const mustRebuild = dirtyAll || dirtyLines.has(i);
         if (existing) {
           if (this.lineTop.get(existing) !== topPx) {
@@ -431,7 +434,7 @@ export class DomRenderer {
             this.lineTop.set(existing, topPx);
           }
           if (mustRebuild) {
-            this.renderLineInto(existing, this.grid.renderLine(i));
+            this.renderLineInto(existing, this.grid.renderLine(i), i);
           }
           continue;
         }
@@ -445,12 +448,12 @@ export class DomRenderer {
           div.style.top = `${topPx}px`;
           this.lineTop.set(div, topPx);
         }
-        this.renderLineInto(div, this.grid.renderLine(i));
+        this.renderLineInto(div, this.grid.renderLine(i), i);
         if (!(reused && inPlaceAll)) {
           if (firstExistingEl && i < this.lastFirst) {
-            this.surface.insertBefore(div, firstExistingEl);
+            this.linesEl.insertBefore(div, firstExistingEl);
           } else {
-            this.surface.appendChild(div);
+            this.linesEl.appendChild(div);
           }
         }
         this.rendered.set(i, div);
@@ -463,19 +466,12 @@ export class DomRenderer {
       this.lastFirst = first;
       this.lastLast = last;
       this.lastTrimmed = trimmed;
+      this.lastPaintedScrollTop = scrollTop;
     }
 
     this.paintPredictions();
     this.positionCursor();
     this.positionSearchMatch();
-
-    if (heightChanged) {
-      this.sizer.style.height = `${targetHeight}px`;
-      if (pendingScrollTop >= 0) {
-        this.expectedScrollTop = pendingScrollTop;
-        vp.scrollTop = pendingScrollTop;
-      }
-    }
   }
 
   setSearchMatch(match: { line: number; col: number; length: number } | null): void {
@@ -500,7 +496,7 @@ export class DomRenderer {
       }
       return;
     }
-    const top = (match.line - this.grid.trimmed) * this.lineHeight;
+    const top = (match.line - this.grid.trimmed) * this.lineHeight - this.lastScrollTop;
     const left = this.measureLineX(match.line, match.col);
     const width = this.isProportional
       ? Math.max(this.charWidth, this.measureLineX(match.line, match.col + match.length) - left)
@@ -529,7 +525,7 @@ export class DomRenderer {
     }
     const cursorAbs = this.grid.trimmed + this.grid.scrollback.length + row;
     const style = this.theme.cursorStyle ?? 'block';
-    const top = (cursorAbs - this.grid.trimmed) * this.lineHeight + (style === 'underline' ? this.lineHeight - 2 : 0);
+    const top = (cursorAbs - this.grid.trimmed) * this.lineHeight - this.lastScrollTop + (style === 'underline' ? this.lineHeight - 2 : 0);
     const left = this.measureLineX(cursorAbs, col);
     const width = style === 'bar' ? 2 : this.charWidth;
     const height = style === 'underline' ? 2 : this.lineHeight;
@@ -570,7 +566,7 @@ export class DomRenderer {
       const abs = this.grid.trimmed + scrollbackLen + p.row;
       const span = document.createElement('span');
       span.className = 'cloudterm-predict';
-      span.style.top = `${(abs - this.grid.trimmed) * this.lineHeight}px`;
+      span.style.top = `${(abs - this.grid.trimmed) * this.lineHeight - this.lastScrollTop}px`;
       span.style.left = `${this.measureLineX(abs, p.col)}px`;
       span.style.width = `${this.charWidth}px`;
       span.style.height = `${this.lineHeight}px`;
@@ -579,10 +575,24 @@ export class DomRenderer {
     }
   }
 
-  private renderLineInto(div: HTMLDivElement, line: RenderLine): void {
+  private renderLineInto(div: HTMLDivElement, line: RenderLine, absLine = -1): void {
+    if (this.grid.hasBlocks && absLine >= 0) {
+      const info = this.grid.blockInfoAt(absLine);
+      if (info) {
+        div.dataset.blockId = String(info.id);
+        div.dataset.blockRole = info.role;
+        if (info.exitCode !== null) div.dataset.exitCode = String(info.exitCode);
+        else delete div.dataset.exitCode;
+      } else if (div.dataset.blockId !== undefined) {
+        delete div.dataset.blockId;
+        delete div.dataset.blockRole;
+        delete div.dataset.exitCode;
+      }
+    }
     const codes = line.codes;
     const attrs = line.attrs;
     const strings = line.strings;
+    const stringWidths = line.stringWidths;
     const needsClear = line.needsClear;
     const clearStart = line.clearStart;
     const charMask = 0xffff;
@@ -595,32 +605,57 @@ export class DomRenderer {
       else break;
     }
     if (end === 0) {
+      if (this.stripDivs.has(div)) this.clearStrip(div);
       if (div.firstChild) div.textContent = '';
       return;
     }
-    let child = div.firstElementChild as HTMLElement | null;
+    if (strings.length > 0 && this.tryRenderHalfBlockStrip(div, codes, attrs, strings, end)) {
+      return;
+    }
+    if (this.stripDivs.has(div)) {
+      this.clearStrip(div);
+      div.textContent = '';
+    }
+    let node: ChildNode | null = div.firstChild;
+    let runIndex = 0;
     const emit = (text: string, attrId: number, width: number): void => {
+      const next = node ? node.nextSibling : null;
+      if (attrId === 0 && width === 1 && runIndex++ > 0) {
+        if (node?.nodeType === 3) {
+          if ((node as Text).data !== text) (node as Text).data = text;
+        } else {
+          const tn = document.createTextNode(text);
+          if (node) div.replaceChild(tn, node);
+          else div.appendChild(tn);
+        }
+        node = next;
+        return;
+      }
       const attr = attrs[attrId]!;
       const link = safeLink(attr.link);
       const tagName = link ? 'A' : 'SPAN';
       let element: HTMLElement;
-      if (child) {
-        const next = child.nextElementSibling as HTMLElement | null;
-        if (child.tagName === tagName) {
-          element = child;
-        } else {
-          element = document.createElement(tagName.toLowerCase());
-          child.replaceWith(element);
-        }
-        child = next;
+      if (node?.nodeType === 1 && (node as HTMLElement).tagName === tagName) {
+        element = node as HTMLElement;
       } else {
         element = document.createElement(tagName.toLowerCase());
-        div.appendChild(element);
+        if (node) div.replaceChild(element, node);
+        else div.appendChild(element);
       }
+      node = next;
       this.emitRun(element, text, attr, width, link, attrId);
     };
     let runAttrId = -1;
+    let runMode = 1;
+    let runWideCols = 0;
     let runBuf = '';
+    const flushRun = (): void => {
+      if (!runBuf) return;
+      emit(runBuf, runAttrId, runMode === 2 ? -runWideCols : runMode);
+      runBuf = '';
+      runAttrId = -1;
+      runWideCols = 0;
+    };
     for (let i = 0; i < end; i++) {
       const code = codes[i]!;
       const charCode = code & charMask;
@@ -628,59 +663,124 @@ export class DomRenderer {
       const attrId = code >>> 16;
       const ch = charCode < 128 ? String.fromCharCode(charCode) : strings[charCode - 128]!;
       const next = charCode >= 128 && i + 1 < codes.length && !(needsClear && i + 1 >= clearStart) ? codes[i + 1]! & charMask : 32;
-      if (next === 0 && wcwidth(ch) === 2) {
-        if (runBuf) {
-          emit(runBuf, runAttrId, 1);
-          runBuf = '';
-          runAttrId = -1;
-        }
-        emit(ch, attrId, 2);
-      } else if (attrId === runAttrId) {
+      const isWide = charCode >= 128 && next === 0 && stringWidths[charCode - 128] === 2;
+      const mode = isWide ? 2 : 1;
+      if (attrId === runAttrId && mode === runMode) {
         runBuf += ch;
+        if (isWide) runWideCols += 2;
       } else {
-        if (runBuf) emit(runBuf, runAttrId, 1);
+        flushRun();
         runAttrId = attrId;
+        runMode = mode;
         runBuf = ch;
+        runWideCols = isWide ? 2 : 0;
       }
     }
-    if (runBuf) emit(runBuf, runAttrId, 1);
-    while (child) {
-      const next = child.nextElementSibling as HTMLElement | null;
-      child.remove();
-      child = next;
+    flushRun();
+    while (node) {
+      const next = node.nextSibling;
+      div.removeChild(node);
+      node = next;
     }
   }
 
-  private emitRun(element: HTMLElement, text: string, attr: CellAttr, width = 1, link = safeLink(attr.link), attrId = -1): void {
+  private clearStrip(div: HTMLDivElement): void {
+    this.stripDivs.delete(div);
+    this.stripText.delete(div);
+    div.removeAttribute('style');
+    div.style.height = `${this.lineHeight}px`;
+    const top = this.lineTop.get(div);
+    if (top !== undefined) div.style.top = `${top}px`;
+  }
+
+  private tryRenderHalfBlockStrip(
+    div: HTMLDivElement,
+    codes: Uint32Array,
+    attrs: readonly CellAttr[],
+    strings: readonly string[],
+    end: number,
+  ): boolean {
+    let hasHalf = false;
+    for (let i = 0; i < end; i++) {
+      const code = codes[i]!;
+      const ch = code & 0xffff;
+      const a = attrs[code >>> 16]!;
+      if (a.link || a.underline) return false;
+      if (ch === 32 || ch === 0) continue;
+      if (ch < 128) return false;
+      const s = strings[ch - 128]!;
+      if (s !== '\u2580' && s !== '\u2584') return false;
+      hasHalf = true;
+    }
+    if (!hasHalf) return false;
+
+    let rowText = '';
+    const stops = ['', ''];
+    const cur = ['', ''];
+    const start = [0, 0];
+    const any = [false, false];
+
+    for (let i = 0; i < end; i++) {
+      const code = codes[i]!;
+      const ch = code & 0xffff;
+      const [fgC, bgC] = this.attrColors(attrs[code >>> 16]!);
+      const s = ch >= 128 ? strings[ch - 128]! : ' ';
+      rowText += s;
+      for (let k = 0; k < 2; k++) {
+        const c = (k === 0 ? s === '\u2580' : s === '\u2584') ? fgC : bgC;
+        if (c !== 'transparent') any[k] = true;
+        if (i === 0) cur[k] = c;
+        else if (c !== cur[k]) {
+          stops[k] += `${stops[k] ? ',' : ''}${cur[k]} ${start[k]}ch ${i}ch`;
+          cur[k] = c;
+          start[k] = i;
+        }
+      }
+    }
+    const grad = (k: number) =>
+      any[k] ? `linear-gradient(to right,${stops[k] ? stops[k] + ',' : ''}${cur[k]} ${start[k]}ch ${end}ch,transparent ${end}ch)` : 'none';
+
+    const st = div.style;
+    if (!this.stripDivs.has(div)) {
+      this.stripDivs.add(div);
+      st.color = 'transparent';
+      st.backgroundRepeat = 'no-repeat';
+      st.backgroundPosition = '0 0,0 100%';
+      st.backgroundSize = '100% 50%,100% 50%';
+    }
+    st.backgroundImage = `${grad(0)},${grad(1)}`;
+
+    if (this.stripText.get(div) !== rowText) {
+      const first = div.firstChild;
+      if (first && first.nodeType === 3 && div.childNodes.length === 1) {
+        (first as Text).data = rowText;
+      } else {
+        div.textContent = rowText;
+      }
+      this.stripText.set(div, rowText);
+    }
+    return true;
+  }
+
+  private emitRun(element: HTMLElement, text: string, attr: CellAttr, width: number, link: string | undefined, attrId: number): void {
     const state = this.runState.get(element);
     let styled = state?.styled ?? false;
     let linked = state?.linked ?? false;
     let key: string | number;
     let style: string | undefined;
 
-    if (attrId >= 0) {
-      key = (this.themeVersion * 262144) + (attrId << 1) + (width === 2 ? 1 : 0);
+    if (width < 0) {
+      const wKey = (attrId << 8) | -width;
+      key = (this.themeVersion * 16777216) + wKey;
       if (!state || state.key !== key) {
-        const arr = width === 2 ? this.gridCssW2 : this.gridCssW1;
-        style = arr[attrId];
-        if (style === undefined) {
-          style = this.buildCss(attr, width);
-          arr[attrId] = style;
-        }
+        style = this.gridCssWide.get(wKey) ?? (this.gridCssWide.set(wKey, style = this.buildCss(attr, width)), style);
       }
     } else {
-      let id = this.attrIds.get(attr);
-      if (id === undefined) {
-        id = this.nextAttrId++;
-        this.attrIds.set(attr, id);
-      }
-      key = `${this.themeVersion}:d${id}:${width}:${this.charWidth}`;
-      if (!state || state.key !== key) {
-        style = this.styles.get(key);
-        if (style === undefined) {
-          style = this.buildCss(attr, width);
-          this.styles.set(key, style);
-        }
+      key = attrId >= 0 ? (this.themeVersion * 1048576) + attrId : -1;
+      if (!state || key < 0 || state.key !== key) {
+        style = attrId >= 0
+          ? (this.gridCssW1[attrId] ?? (this.gridCssW1[attrId] = this.buildCss(attr, 1)))
+          : this.buildCss(attr, 1);
       }
     }
 
@@ -694,9 +794,7 @@ export class DomRenderer {
       }
       if (link) {
         element.className = 'cloudterm-link';
-        element.setAttribute('href', link);
-        element.setAttribute('target', '_blank');
-        element.setAttribute('rel', 'noopener noreferrer');
+        for (const [a, v] of [['href', link], ['target', '_blank'], ['rel', 'noopener noreferrer']] as const) element.setAttribute(a, v);
         linked = true;
       } else if (linked) {
         element.className = '';
@@ -722,25 +820,26 @@ export class DomRenderer {
     }
   }
 
-  private buildCss(attr: CellAttr, width: number): string {
-    let fg = attr.fg;
-    let bg = attr.bg;
-    if (attr.reverse) {
-      const t = fg;
-      fg = bg;
-      bg = t;
-    }
+  private attrColors(attr: CellAttr): [string, string] {
+    const fg = attr.reverse ? attr.bg : attr.fg;
+    const bg = attr.reverse ? attr.fg : attr.bg;
     const pal = this.theme.palette;
     const revBg = this.theme.background === 'transparent' ? '#ffffff' : 'var(--ct-bg)';
-    const fgColor = colorOf(fg, attr.reverse ? revBg : 'var(--ct-fg)', pal);
-    const bgColor = colorOf(bg, attr.reverse ? 'var(--ct-fg)' : 'transparent', pal);
+    return [
+      colorOf(fg, attr.reverse ? revBg : 'var(--ct-fg)', pal),
+      colorOf(bg, attr.reverse ? 'var(--ct-fg)' : 'transparent', pal),
+    ];
+  }
+
+  private buildCss(attr: CellAttr, width: number): string {
+    const [fgColor, bgColor] = this.attrColors(attr);
     let s = '';
     if (fgColor !== 'var(--ct-fg)') s += `color:${fgColor};`;
     if (bgColor !== 'transparent') s += `background:${bgColor};`;
     if (attr.bold) s += 'font-weight:bold;';
     if (attr.italic) s += 'font-style:italic;';
     if (attr.underline) s += 'text-decoration:underline;';
-    if (width === 2) s += `display:inline-block;width:${this.charWidth * 2}px;`;
+    if (width === 2 || width < 0) s += `display:inline-block;width:${this.charWidth * (width < 0 ? -width : 2)}px;`;
     return s;
   }
 

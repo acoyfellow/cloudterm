@@ -23,11 +23,64 @@ if (!built.success) {
   process.exit(1);
 }
 
+const tuiOut = join(out, 'tui');
+mkdirSync(tuiOut, { recursive: true });
+const fsShimPlugin = {
+  name: 'browser-node-fs-shim',
+  setup(build: {
+    onResolve: (o: { filter: RegExp }, cb: () => { path: string; namespace: string }) => void;
+    onLoad: (o: { filter: RegExp; namespace: string }, cb: () => { contents: string; loader: 'js' }) => void;
+  }) {
+    build.onResolve({ filter: new RegExp('^node:fs$') }, () => ({ path: 'node:fs', namespace: 'shim' }));
+    build.onLoad({ filter: new RegExp('.*'), namespace: 'shim' }, () => ({
+      contents: 'export function writeSync() {}',
+      loader: 'js',
+    }));
+  },
+};
+const builtTui = await Bun.build({
+  entrypoints: [join(root, 'demo/tui/main.ts')],
+  outdir: tuiOut,
+  minify: true,
+  target: 'browser',
+  naming: 'app.js',
+  plugins: [fsShimPlugin],
+});
+if (!builtTui.success) {
+  for (const log of builtTui.logs) console.error(log);
+  process.exit(1);
+}
+
+const replOut = join(out, 'repl');
+mkdirSync(replOut, { recursive: true });
+const builtRepl = await Bun.build({
+  entrypoints: [join(root, 'demo/repl/main.ts')],
+  outdir: replOut,
+  minify: true,
+  target: 'browser',
+  naming: 'app.js',
+});
+if (!builtRepl.success) {
+  for (const log of builtRepl.logs) console.error(log);
+  process.exit(1);
+}
+
 const html = readFileSync(join(root, 'demo/index.html'), 'utf8')
   .replace('<script type="module" src="./main.ts"></script>', '<script type="module" src="/app.js"></script>')
   .replaceAll('href="./', 'href="/')
   .replaceAll('src="./', 'src="/');
 writeFileSync(join(out, 'index.html'), html);
+
+const tuiHtml = readFileSync(join(root, 'demo/tui/index.html'), 'utf8')
+  .replace('<script type="module" src="./main.ts"></script>', '<script type="module" src="/tui/app.js"></script>')
+  .replaceAll('href="../', 'href="/')
+  .replaceAll('src="../', 'src="/');
+writeFileSync(join(tuiOut, 'index.html'), tuiHtml);
+const replHtml = readFileSync(join(root, 'demo/repl/index.html'), 'utf8')
+  .replace('<script type="module" src="./main.ts"></script>', '<script type="module" src="/repl/app.js"></script>')
+  .replaceAll('href="../', 'href="/')
+  .replaceAll('src="../', 'src="/');
+writeFileSync(join(replOut, 'index.html'), replHtml);
 cpSync(join(demoDir, 'brand'), join(out, 'brand'), { recursive: true });
 if (existsSync(join(demoDir, 'docs'))) {
   cpSync(join(demoDir, 'docs'), join(out, 'docs'), { recursive: true });

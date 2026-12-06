@@ -16,17 +16,34 @@
 .cloudterm-viewport {
   position: absolute;
   inset: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   contain: strict;
 }
 
-.cloudterm-sizer {
-  position: relative;
-  width: 1px;
+.cloudterm-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 6px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ct-fg, #e6e8eb);
+  transform-origin: top;
+  opacity: 0;
+  z-index: 2;
+  display: none;
+}
+
+.cloudterm:hover .cloudterm-thumb {
+  opacity: 0.28;
 }
 
 .cloudterm-surface {
+  position: absolute;
+  inset: 0;
+}
+
+.cloudterm-lines {
   position: absolute;
   top: 0;
   left: 0;
@@ -34,14 +51,7 @@
 }
 
 .cloudterm-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  white-space: pre;
-  contain: strict;
-}
-
-.cloudterm-line span {
+  line-height: var(--ct-row-h, var(--ct-line-height, 1.4));
   white-space: pre;
 }
 
@@ -63,7 +73,7 @@
   position: absolute;
   background: var(--ct-cursor, #7cc4ff);
   opacity: 0.4;
-  mix-blend-mode: var(--ct-cursor-blend, difference);
+  mix-blend-mode: var(--ct-cursor-blend, normal);
   pointer-events: none;
   z-index: 1;
 }
@@ -134,4 +144,12 @@
 
 .cloudterm:focus-within .cloudterm-cursor {
   opacity: 1;
+}
+
+.cloudterm[data-interactive="false"] {
+  cursor: default;
+}
+
+.cloudterm[data-interactive="false"] .cloudterm-cursor {
+  display: none;
 }

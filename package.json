@@ -1,6 +1,6 @@
 {
   "name": "cloudterm",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "description": "Tiny DOM-rendered terminal emulator for the web.",
   "author": "Jordan Coeyman <jordan@coey.dev>",
   "license": "MIT",
@@ -43,6 +43,7 @@
     "build": "tsdown && bun scripts/strip-dts-regions.ts",
     "dev": "tsdown --watch",
     "dev:demo": "bun --hot scripts/dev.ts",
+    "tui": "bun demo/tui/run-tty.ts",
     "build:demo": "bun scripts/build-demo.ts",
     "demo:check": "bun scripts/demo-check.ts",
     "typecheck": "tsc --noEmit",
@@ -56,7 +57,7 @@
     "fuzz": "bun test/fuzz-equivalence.ts"
   },
   "sizeBudget": {
-    "dist/index.js": 20480
+    "dist/index.js": 23552
   },
   "dependencies": {
     "@chenglou/pretext": "^0.0.5"
@@ -67,6 +68,7 @@
     "node-pty": "^1.1.0",
     "tsdown": "^0.17.0",
     "tsx": "^4.21.0",
+    "tui": "^0.2.1",
     "typescript": "^5.7.0"
   },
   "engines": {

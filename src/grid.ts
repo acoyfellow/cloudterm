@@ -26,6 +26,30 @@ import type { CellAttr } from './parser.js';
 import { DEFAULT_ATTR } from './parser.js';
 import { wcwidth } from './wcwidth.js';
 
+export interface CommandBlock {
+  id: number;
+  promptLine: number;
+  commandLine: number;
+  outputLine: number;
+  endLine: number;
+  command: string;
+  output: string;
+  exitCode: number | null;
+  state: 'prompt' | 'running' | 'done';
+}
+
+interface InternalBlock {
+  id: number;
+  promptLine: number;
+  commandLine: number;
+  commandCol: number;
+  outputLine: number;
+  endLine: number;
+  command: string;
+  exitCode: number | null;
+  state: 'prompt' | 'running' | 'done';
+}
+
 export interface Cell {
   ch: string; // single grapheme or empty
   attr: CellAttr;
@@ -93,6 +117,7 @@ export interface RenderLine {
   clearStart: number;
   attrs: readonly CellAttr[];
   strings: readonly string[];
+  stringWidths: readonly number[];
 }
 
 interface SerializedSnapshot {
@@ -190,6 +215,11 @@ export class Grid {
   mouseTracking: 0 | 9 | 1000 | 1002 | 1003 = 0;
   mouseSgr = false;
 
+  private mainKittyStack: number[] = [];
+  private altKittyStack: number[] = [];
+  private blocks: InternalBlock[] = [];
+  private nextBlockId = 1;
+
   dirty = true;
   dirtyAll = true;
   private dirtyRows: Uint32Array;
@@ -217,6 +247,7 @@ export class Grid {
 
   private attrIndexes = new WeakMap<CellAttr, number>([[DEFAULT_ATTR, 0]]);
   private attrs: CellAttr[] = [DEFAULT_ATTR];
+  attrEpoch = 0;
   private lastCodeAttr: CellAttr | null = DEFAULT_ATTR;
   private lastAttrCode = 0;
   private strings: string[] = [];
@@ -235,10 +266,76 @@ export class Grid {
     return i;
   }
 
+  private compactAttrs(): void {
+    const oldAttrs = this.attrs;
+    const remap = new Int32Array(oldAttrs.length);
+    remap.fill(-1);
+    remap[0] = 0;
+    const nextAttrs: CellAttr[] = [DEFAULT_ATTR];
+    const nextIndexes = new WeakMap<CellAttr, number>([[DEFAULT_ATTR, 0]]);
+
+    const rewriteRow = (row: Row): void => {
+      const codes = row.codes;
+      const len = row.needsClear ? row.clearStart : codes.length;
+      for (let i = 0; i < len; i++) {
+        const code = codes[i]!;
+        const oldId = code >>> CHAR_BITS;
+        if (oldId === 0) continue;
+        let newId = remap[oldId]!;
+        if (newId < 0) {
+          const a = oldAttrs[oldId] ?? DEFAULT_ATTR;
+          newId = nextAttrs.length;
+          if (newId >= 65535) {
+            newId = 0;
+          } else {
+            nextAttrs.push(a);
+            nextIndexes.set(a, newId);
+          }
+          remap[oldId] = newId;
+        }
+        codes[i] = (newId << CHAR_BITS) | (code & CHAR_MASK);
+      }
+    };
+
+    const seen = new Set<Row>();
+    const visit = (row: Row): void => {
+      if (seen.has(row)) return;
+      seen.add(row);
+      rewriteRow(row);
+    };
+
+    for (let i = 0; i < this.rowsData.length; i++) visit(this.rowsData[i]!);
+    for (let i = 0; i < this.scrollback.length; i++) visit(this.scrollback.get(i)!);
+    for (let i = 0; i < this.mainScreen.length; i++) visit(this.mainScreen[i]!);
+    if (this.mainScrollback) {
+      for (let i = 0; i < this.mainScrollback.length; i++) visit(this.mainScrollback.get(i)!);
+    }
+    for (let i = 0; i < this.altScreen.length; i++) visit(this.altScreen[i]!);
+
+    this.attrs = nextAttrs;
+    this.attrIndexes = nextIndexes;
+    this.lastCodeAttr = DEFAULT_ATTR;
+    this.lastAttrCode = 0;
+    this.attrEpoch++;
+    this.markAllVisible();
+  }
+
   private attrCode(attr: CellAttr): number {
     if (attr === this.lastCodeAttr) return this.lastAttrCode;
     let index = this.attrIndexes.get(attr);
-    if (index === undefined) { index = this.attrs.length; this.attrs.push(attr); this.attrIndexes.set(attr, index); }
+    if (index === undefined) {
+      if (this.attrs.length >= 60_000) {
+        this.compactAttrs();
+        index = this.attrIndexes.get(attr);
+      }
+      if (index === undefined) {
+        index = this.attrs.length >= 65535 ? 0 : this.attrs.length;
+        if (index > 0) {
+          this.attrs.push(attr);
+          this.attrIndexes.set(attr, index);
+        }
+      }
+    }
     return this.lastAttrCode = index << CHAR_BITS, this.lastCodeAttr = attr, this.lastAttrCode;
   }
 
@@ -280,6 +377,170 @@ export class Grid {
     return new Proxy(rows, { set: (target, key, value) => { if (typeof key === 'string' && /^\d+$/.test(key)) { this.rowsData[Number(key)] = this.rowFrom(value as Cell[]); return true; } return Reflect.set(target, key, value); } });
   }
   set screen(value: Cell[][]) { this.rowsData = value.map((row) => this.rowFrom(row)); }
+
+  get hasBlocks(): boolean {
+    return this.blocks.length > 0;
+  }
+
+  get kittyKeyboardFlags(): number {
+    const stack = this.inAltScreen ? this.altKittyStack : this.mainKittyStack;
+    return stack.length > 0 ? stack[stack.length - 1]! : 0;
+  }
+
+  pushKittyKeyboard(flags: number): void {
+    const stack = this.inAltScreen ? this.altKittyStack : this.mainKittyStack;
+    if (stack.length >= 32) stack.shift();
+    stack.push(flags & 0x1f);
+  }
+
+  popKittyKeyboard(count = 1): void {
+    const stack = this.inAltScreen ? this.altKittyStack : this.mainKittyStack;
+    const n = Math.max(1, count);
+    for (let i = 0; i < n && stack.length > 0; i++) stack.pop();
+  }
+
+  setKittyKeyboard(flags: number, mode = 1): void {
+    const stack = this.inAltScreen ? this.altKittyStack : this.mainKittyStack;
+    const cur = stack.length > 0 ? stack[stack.length - 1]! : 0;
+    const clean = flags & 0x1f;
+    const next = mode === 2 ? (cur | clean) : mode === 3 ? (cur & ~clean) : clean;
+    if (stack.length === 0) stack.push(next);
+    else stack[stack.length - 1] = next;
+  }
+
+  markShellIntegration(mark: 'A' | 'B' | 'C' | 'D', exitCode?: number): CommandBlock | null {
+    const abs = this.trimmed + this.scrollback.length + this.cursorRow;
+    while (this.blocks.length > 0 && this.blocks[0]!.endLine >= 0 && this.blocks[0]!.endLine < this.trimmed) {
+      this.blocks.shift();
+    }
+    if (mark === 'A') {
+      const prev = this.blocks[this.blocks.length - 1];
+      if (prev && prev.state !== 'done') {
+        prev.endLine = Math.max(prev.outputLine >= 0 ? prev.outputLine : prev.promptLine, abs - 1);
+        prev.state = 'done';
+      }
+      this.blocks.push({
+        id: this.nextBlockId++,
+        promptLine: abs,
+        commandLine: abs,
+        commandCol: this.cursorCol,
+        outputLine: -1,
+        endLine: -1,
+        command: '',
+        exitCode: null,
+        state: 'prompt',
+      });
+      if (this.blocks.length > 500) this.blocks.shift();
+      this.markRow(this.cursorRow);
+      return null;
+    }
+    let cur = this.blocks[this.blocks.length - 1];
+    if (!cur) {
+      cur = {
+        id: this.nextBlockId++,
+        promptLine: abs,
+        commandLine: abs,
+        commandCol: this.cursorCol,
+        outputLine: -1,
+        endLine: -1,
+        command: '',
+        exitCode: null,
+        state: 'prompt',
+      };
+      this.blocks.push(cur);
+    }
+    if (mark === 'B') {
+      cur.commandLine = abs;
+      cur.commandCol = this.cursorCol;
+      this.markRow(this.cursorRow);
+      return null;
+    }
+    if (mark === 'C') {
+      const raw = this.lineText(cur.commandLine);
+      cur.command = raw.slice(cur.commandCol).trimEnd();
+      cur.outputLine = abs === cur.commandLine && this.cursorCol > 0 ? abs + 1 : abs;
+      cur.state = 'running';
+      this.markRow(this.cursorRow);
+      return this.materializeBlock(cur);
+    }
+    cur.endLine = Math.max(cur.outputLine >= 0 ? cur.outputLine : cur.promptLine, abs - (this.cursorCol === 0 && abs > cur.outputLine ? 1 : 0));
+    cur.exitCode = exitCode ?? null;
+    cur.state = 'done';
+    this.markRow(this.cursorRow);
+    return this.materializeBlock(cur);
+  }
+
+  private materializeBlock(b: InternalBlock): CommandBlock {
+    const maxLine = this.trimmed + this.totalLines() - 1;
+    const endLine = b.endLine >= 0 ? Math.min(b.endLine, maxLine) : maxLine;
+    let output = '';
+    if (b.outputLine >= 0) {
+      const start = Math.max(b.outputLine, this.trimmed);
+      const outLines: string[] = [];
+      for (let i = start; i <= endLine; i++) outLines.push(this.lineText(i));
+      while (outLines.length > 0 && outLines[outLines.length - 1] === '') outLines.pop();
+      output = outLines.join('\n');
+    }
+    return {
+      id: b.id,
+      promptLine: b.promptLine,
+      commandLine: b.commandLine,
+      outputLine: b.outputLine,
+      endLine,
+      command: b.command,
+      output,
+      exitCode: b.exitCode,
+      state: b.state,
+    };
+  }
+
+  getBlocks(): CommandBlock[] {
+    while (this.blocks.length > 0 && this.blocks[0]!.endLine >= 0 && this.blocks[0]!.endLine < this.trimmed) {
+      this.blocks.shift();
+    }
+    return this.blocks.map((b) => this.materializeBlock(b));
+  }
+
+  blockInfoAt(absLine: number): { id: number; role: 'prompt' | 'output'; exitCode: number | null } | null {
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i]!;
+      if (absLine < b.promptLine) continue;
+      if (b.endLine >= 0 && absLine > b.endLine) return null;
+      const role = b.outputLine >= 0 && absLine >= b.outputLine && absLine > b.promptLine ? 'output' : 'prompt';
+      return { id: b.id, role, exitCode: b.exitCode };
+    }
+    return null;
+  }
+
+  lineText(absLine: number): string {
+    const line = this.renderLine(absLine);
+    const codes = line.codes;
+    let end = line.needsClear ? line.clearStart : codes.length;
+    while (end > 0) {
+      const ch = codes[end - 1]! & CHAR_MASK;
+      if (ch === 0 || ch === 32) end--;
+      else break;
+    }
+    let out = '';
+    for (let i = 0; i < end; i++) {
+      const ch = codes[i]! & CHAR_MASK;
+      if (ch === 0) continue;
+      out += ch < 128 ? String.fromCharCode(ch) : line.strings[ch - 128]!;
+    }
+    return out;
+  }
+
+  usedLineCount(): number {
+    const sb = this.scrollback.length;
+    let last = this.cursorRow;
+    for (let r = this.rows - 1; r > last; r--) {
+      if (this.trimmedRowLen(this.rowsData[r]!) > 0) {
+        last = r;
+        break;
+      }
+    }
+    return sb + last + 1;
+  }
 
   private get regionIsFullScreen(): boolean {
     return this.scrollTop === 0 && this.scrollBottom === this.rows - 1;
@@ -458,7 +719,7 @@ export class Grid {
     if (!this.inAltScreen && cols !== this.cols) {
       this.reflowMain(cols, rows);
     } else {
-      this.resizeBuffer(this.rowsData, cols, rows, true);
+      this.resizeBuffer(this.rowsData, cols, rows, !this.inAltScreen);
     }
     const inactive = this.inAltScreen ? this.mainScreen : this.altScreen;
     if (inactive.length) this.resizeBuffer(inactive, cols, rows, false);
@@ -1014,13 +1275,29 @@ export class Grid {
     return r ? this.cells(r) : this.cells(makeRow(this.cols));
   }
 
+  private renderBuf: RenderLine = {
+    codes: new Uint32Array(0),
+    needsClear: false,
+    clearStart: 0,
+    attrs: [],
+    strings: [],
+    stringWidths: [],
+  };
+
   renderLine(index: number): RenderLine {
     const relative = index - this.trimmed;
     const row = relative >= 0 && relative < this.scrollback.length
       ? this.scrollback.get(relative)
       : this.rowsData[relative - this.scrollback.length];
     const source = row ?? makeRow(this.cols);
-    return { codes: source.codes, needsClear: source.needsClear, clearStart: source.clearStart, attrs: this.attrs, strings: this.strings };
+    const out = this.renderBuf;
+    out.codes = source.codes;
+    out.needsClear = source.needsClear;
+    out.clearStart = source.clearStart;
+    out.attrs = this.attrs;
+    out.strings = this.strings;
+    out.stringWidths = this.stringWidths;
+    return out;
   }
 
   clearScrollback(): void {

@@ -91,6 +91,11 @@ export function createHeadless(
       lastPrinted = text[end - 1]!;
       grid.writeAscii(text, currentAttr, start, end);
     },
+    printAscii(text, index, attr) {
+      const next = grid.writeAsciiFused(text, index, attr);
+      if (next > index) lastPrinted = text[next - 1]!;
+      return next;
+    },
     lineFeed() {
       grid.lineFeed();
     },

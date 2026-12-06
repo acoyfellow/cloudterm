@@ -1,125 +1,661 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-skin="horizon">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>cloudterm · DOM web terminal</title>
-    <meta name="description" content="Tiny DOM-rendered terminal emulator on @chenglou/pretext. Live interactive demo with Agent Vision DOM inspection." />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cloudterm — a liquid DOM terminal</title>
+    <meta
+      name="description"
+      content="Pure JS/DOM web terminal (~19 KB gz, 0 WASM). Real DOM text, live liquid skins, proportional or monospace fonts, 18/18 VT conformance, 11/11 agent innerText."
+    />
+    <meta name="theme-color" content="#b5c9e8" />
     <link rel="canonical" href="https://cloudterm.customer0.dev/" />
+    <link rel="icon" type="image/svg+xml" href="./brand/cloudterm-favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./brand/apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="cloudterm" />
+    <meta property="og:title" content="cloudterm — a liquid DOM terminal" />
+    <meta
+      property="og:description"
+      content="A terminal that doesn't have to feel like a terminal. ~19 KB gz, 0 WASM, real DOM text, live skins, 18/18 VT conformance."
+    />
+    <meta property="og:url" content="https://cloudterm.customer0.dev/" />
+    <meta property="og:image" content="https://cloudterm.customer0.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="cloudterm liquid DOM terminal floating on twilight horizon glass with live skins"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@acoyfellow" />
+    <meta name="twitter:creator" content="@acoyfellow" />
+    <meta name="twitter:title" content="cloudterm — a liquid DOM terminal" />
+    <meta
+      name="twitter:description"
+      content="~19 KB gz pure JS/DOM terminal. Real text, live skins, proportional or monospace fonts, 0 WASM."
+    />
+    <meta name="twitter:image" content="https://cloudterm.customer0.dev/og.png" />
+    <meta
+      name="twitter:image:alt"
+      content="cloudterm liquid DOM terminal on frosted twilight glass"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "cloudterm",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web",
+        "url": "https://cloudterm.customer0.dev/",
+        "codeRepository": "https://github.com/acoyfellow/cloudterm",
+        "license": "https://opensource.org/licenses/MIT",
+        "softwareVersion": "0.0.17",
+        "description": "Tiny pure-JS/DOM web terminal emulator with 0 WASM, native text selection, agent innerText visibility, and live themeable skins."
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..600&family=Google+Sans+Code:wght@400;500&display=swap" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@8..144,300..700&family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
     <style>
       :root {
-        --bg: #111215;
-        --raise: #181a1f;
-        --line: #272a32;
-        --text: #eceef2;
-        --dim: #9aa0ab;
-        --faint: #676d78;
-        --accent: #f38020;
-        --green: #38c77a;
-        --sans: "Google Sans Flex", system-ui, -apple-system, sans-serif;
-        --mono: "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --font: "Google Sans Flex", system-ui, -apple-system, sans-serif;
+        --ink: #1e2544;
+        --ink-soft: #4e5980;
+        --ink-muted: #7680a6;
+        --accent: #b87654;
+        --accent-soft: rgba(184, 118, 84, 0.55);
+        --sky-bg:
+          radial-gradient(120% 72% at 50% 48%, rgba(246, 214, 224, 0.56) 0%, rgba(246, 214, 224, 0) 64%),
+          radial-gradient(95% 58% at 24% 82%, rgba(235, 198, 179, 0.45) 0%, rgba(235, 198, 179, 0) 62%),
+          radial-gradient(90% 52% at 80% 76%, rgba(196, 178, 222, 0.44) 0%, rgba(196, 178, 222, 0) 62%),
+          linear-gradient(180deg, #9cb4e2 0%, #b5c9e8 24%, #d8e2f0 48%, #f2e4e4 63%, #ecd4c8 77%, #cfd8e8 100%);
+        --horizon-glow: linear-gradient(90deg, transparent 4%, rgba(255, 248, 242, 0.85) 35%, rgba(255, 250, 245, 0.96) 50%, rgba(255, 248, 242, 0.85) 65%, transparent 96%);
+        --glass: rgba(252, 253, 255, 0.56);
+        --glass-head: rgba(255, 255, 255, 0.24);
+        --glass-xray: rgba(247, 249, 255, 0.34);
+        --glass-edge: rgba(255, 255, 255, 0.86);
+        --hairline: rgba(30, 37, 68, 0.08);
+        --vessel-shadow: 0 32px 84px rgba(56, 70, 122, 0.16), 0 6px 22px rgba(92, 98, 146, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+        --vessel-radius: 26px;
+        --vessel-blur: 28px;
+        --dot-bg: #c58462;
+        --dot-ring: rgba(197, 132, 98, 0.24);
+        --xray-tag: #9e6043;
+        --xray-hover: rgba(255, 255, 255, 0.52);
+        --sky-link: rgba(30, 37, 68, 0.68);
+        --art-opacity: 0.24;
       }
+
+      html[data-skin="paper"] {
+        --font: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --ink: #1e1b18;
+        --ink-soft: #544c43;
+        --ink-muted: #847a6e;
+        --accent: #c84b31;
+        --accent-soft: rgba(200, 75, 49, 0.45);
+        --sky-bg: linear-gradient(180deg, #f7f3eb 0%, #efe8da 100%);
+        --horizon-glow: linear-gradient(90deg, transparent, rgba(200, 75, 49, 0.18), transparent);
+        --glass: rgba(253, 251, 247, 0.92);
+        --glass-head: rgba(246, 241, 231, 0.65);
+        --glass-xray: rgba(247, 243, 234, 0.72);
+        --glass-edge: rgba(30, 27, 24, 0.14);
+        --hairline: rgba(30, 27, 24, 0.10);
+        --vessel-shadow: 0 24px 60px rgba(45, 36, 26, 0.09), 0 2px 6px rgba(45, 36, 26, 0.05);
+        --vessel-radius: 14px;
+        --vessel-blur: 10px;
+        --dot-bg: #c84b31;
+        --dot-ring: rgba(200, 75, 49, 0.20);
+        --xray-tag: #b53f27;
+        --xray-hover: rgba(30, 27, 24, 0.05);
+        --sky-link: rgba(30, 27, 24, 0.66);
+        --art-opacity: 0.16;
+      }
+
+      html[data-skin="dusk"] {
+        --font: "Google Sans Flex", system-ui, -apple-system, sans-serif;
+        --ink: #ebe6f4;
+        --ink-soft: #b3adc9;
+        --ink-muted: #7c7799;
+        --accent: #e29d63;
+        --accent-soft: rgba(226, 157, 99, 0.55);
+        --sky-bg:
+          radial-gradient(110% 70% at 50% 62%, rgba(212, 126, 86, 0.24) 0%, rgba(212, 126, 86, 0) 64%),
+          radial-gradient(90% 60% at 20% 20%, rgba(86, 108, 192, 0.28) 0%, rgba(86, 108, 192, 0) 60%),
+          linear-gradient(180deg, #0b0e1e 0%, #171530 46%, #2a1d32 76%, #131526 100%);
+        --horizon-glow: linear-gradient(90deg, transparent 5%, rgba(226, 157, 99, 0.55) 50%, transparent 95%);
+        --glass: rgba(18, 21, 40, 0.64);
+        --glass-head: rgba(26, 29, 54, 0.45);
+        --glass-xray: rgba(14, 16, 33, 0.48);
+        --glass-edge: rgba(235, 230, 244, 0.16);
+        --hairline: rgba(235, 230, 244, 0.10);
+        --vessel-shadow: 0 36px 96px rgba(4, 5, 14, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+        --vessel-radius: 26px;
+        --vessel-blur: 30px;
+        --dot-bg: #e29d63;
+        --dot-ring: rgba(226, 157, 99, 0.26);
+        --xray-tag: #e29d63;
+        --xray-hover: rgba(235, 230, 244, 0.06);
+        --sky-link: rgba(235, 230, 244, 0.68);
+        --art-opacity: 0.34;
+      }
+
+      html[data-skin="phosphor"] {
+        --font: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --ink: #e6edf3;
+        --ink-soft: #9fb0c0;
+        --ink-muted: #667788;
+        --accent: #7cc4ff;
+        --accent-soft: rgba(124, 196, 255, 0.45);
+        --sky-bg: radial-gradient(circle at 78% 12%, #132535 0%, #090c10 48%, #06080b 100%);
+        --horizon-glow: linear-gradient(90deg, transparent 10%, rgba(124, 196, 255, 0.34) 50%, transparent 90%);
+        --glass: rgba(11, 15, 20, 0.86);
+        --glass-head: rgba(15, 21, 28, 0.72);
+        --glass-xray: rgba(9, 12, 16, 0.76);
+        --glass-edge: rgba(124, 196, 255, 0.18);
+        --hairline: rgba(124, 196, 255, 0.12);
+        --vessel-shadow: 0 32px 84px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(124, 196, 255, 0.08);
+        --vessel-radius: 12px;
+        --vessel-blur: 18px;
+        --dot-bg: #7cc4ff;
+        --dot-ring: rgba(124, 196, 255, 0.22);
+        --xray-tag: #7cc4ff;
+        --xray-hover: rgba(124, 196, 255, 0.08);
+        --sky-link: rgba(230, 237, 243, 0.66);
+        --art-opacity: 0.26;
+      }
+
       * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
-      body { display: grid; grid-template-rows: auto auto 1fr auto; min-height: 100dvh; }
-      a { color: var(--dim); text-decoration: none; }
-      a:hover { color: var(--text); text-decoration: underline; }
-      .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-      .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-      .brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-      .pill { font: 500 11px var(--mono); padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
-      .pill.live { border-color: #26593d; color: var(--green); }
-      .nav { display: flex; gap: 14px; font: 400 12px var(--mono); flex-wrap: wrap; }
-      .controls { display: flex; gap: 8px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--raise); flex-wrap: wrap; }
-      .controls button { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 4px 10px; border-radius: 6px; cursor: pointer; font: 400 12px var(--mono); }
-      .controls button:hover { border-color: #464c5a; background: #1e2128; }
-      .controls button.active { border-color: var(--accent); color: var(--accent); }
-      .controls input { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; font: 400 12px var(--mono); width: 135px; }
-      .controls input:focus, .controls button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-      .spacer { flex: 1; min-width: 8px; }
-      .meta { font: 400 11px var(--mono); color: var(--dim); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-      .focus-pill { padding: 2px 7px; border-radius: 999px; font: 500 10px var(--mono); letter-spacing: 0.04em; border: 1px solid var(--line); }
-      .focus-pill.focused { border-color: #26593d; color: var(--green); }
-      .focus-pill.blurred { color: var(--faint); }
-      .stage { display: grid; grid-template-columns: 1fr 360px; min-height: 0; overflow: hidden; }
-      .stage.no-xray { grid-template-columns: 1fr; }
-      .term-pane { position: relative; min-width: 0; min-height: 360px; background: #0b0c10; }
-      #term { position: absolute; inset: 0; width: 100%; height: 100%; }
-      .xray { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #13151a; min-height: 0; overflow: hidden; }
+
+      html, body {
+        margin: 0;
+        height: 100%;
+        font-family: var(--font);
+        color: var(--ink);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      body {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        padding: 16px 26px 22px;
+        gap: 12px;
+        background: var(--sky-bg);
+        transition: background 360ms ease, color 220ms ease;
+      }
+
+      .backdrop-art {
+        position: fixed;
+        inset: 0;
+        background-size: cover;
+        background-position: center;
+        opacity: var(--art-opacity);
+        pointer-events: none;
+        transition: opacity 420ms ease;
+        z-index: 0;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        top: 63%;
+        height: 1px;
+        background: var(--horizon-glow);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .sky-bar {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 1320px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 0 6px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        display: block;
+      }
+
+      .brand-name {
+        font-size: 16px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+
+      .sky-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+        color: var(--ink-soft);
+      }
+
+      .skin-orbs {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: var(--glass-head);
+        border: 1px solid var(--hairline);
+        backdrop-filter: blur(12px);
+      }
+
+      .skin-orb {
+        appearance: none;
+        width: 11px;
+        height: 11px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid rgba(0, 0, 0, 0.16);
+        cursor: pointer;
+        transition: transform 150ms ease, box-shadow 150ms ease;
+      }
+
+      .skin-orb:hover { transform: scale(1.18); }
+
+      .skin-orb.active {
+        transform: scale(1.14);
+        box-shadow: 0 0 0 2px var(--glass), 0 0 0 3.5px var(--accent);
+      }
+
+      .sky-links {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .sky-right a {
+        color: var(--sky-link);
+        text-decoration: none;
+        transition: color 140ms ease;
+      }
+
+      .sky-right a:hover { color: var(--ink); }
+
+      .vessel {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        max-width: 1320px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        border-radius: var(--vessel-radius);
+        background: var(--glass);
+        backdrop-filter: blur(var(--vessel-blur)) saturate(135%);
+        -webkit-backdrop-filter: blur(var(--vessel-blur)) saturate(135%);
+        border: 1px solid var(--glass-edge);
+        box-shadow: var(--vessel-shadow);
+        overflow: hidden;
+        transition: border-radius 260ms ease, background 280ms ease, border-color 280ms ease;
+      }
+
+      .vessel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 11px 24px 10px;
+        border-bottom: 1px solid var(--hairline);
+        background: var(--glass-head);
+        flex-wrap: wrap;
+      }
+
+      .vessel-actions {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .vlink {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--ink-soft);
+        font: 460 12.5px/1 var(--font);
+        padding: 5px 0;
+        cursor: pointer;
+        position: relative;
+        transition: color 140ms ease;
+      }
+
+      .vlink:hover { color: var(--ink); }
+      .vlink.active { color: var(--ink); font-weight: 560; }
+
+      .vlink.active::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -2px;
+        height: 1.5px;
+        border-radius: 99px;
+        background: var(--accent);
+      }
+
+      .vsep {
+        width: 1px;
+        height: 12px;
+        background: var(--hairline);
+      }
+
+      .vessel-tools {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .find-box {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border-bottom: 1px solid var(--hairline);
+        padding: 2px 2px 3px;
+        transition: border-color 140ms ease;
+      }
+
+      .find-box:focus-within { border-color: var(--accent); }
+
+      .find-box input {
+        width: 118px;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--ink);
+        font: 430 12.5px/1.2 var(--font);
+      }
+
+      .find-box input::placeholder { color: var(--ink-muted); }
+
+      .find-step {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--ink-soft);
+        font: 500 12px/1 var(--font);
+        padding: 2px 3px;
+        cursor: pointer;
+      }
+
+      .find-step:hover { color: var(--ink); }
+
+      .find-count {
+        font-size: 11px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .live-stat {
+        font-size: 11.5px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .stage {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(240px, 310px);
+        overflow: hidden;
+      }
+
+      .stage.no-xray { grid-template-columns: minmax(0, 1fr); }
+
+      .term-pane {
+        position: relative;
+        min-width: 0;
+        min-height: 360px;
+      }
+
+      #term {
+        position: absolute;
+        inset: 14px 26px 14px;
+      }
+
+      #term .cloudterm {
+        font-variation-settings: "opsz" 15, "ROND" 45, "wght" 430;
+        letter-spacing: -0.005em;
+      }
+
+      #term .cloudterm-viewport {
+        scrollbar-width: thin;
+        scrollbar-color: var(--hairline) transparent;
+      }
+
+      #term .cloudterm-line {
+        font-feature-settings: "tnum" 1, "ss01" 1;
+      }
+
+      #term .cloudterm-cursor {
+        box-shadow: 0 0 12px var(--accent-soft);
+        opacity: 0.28;
+        transition: opacity 180ms ease;
+      }
+
+      #term .cloudterm:focus-within .cloudterm-cursor {
+        opacity: 0.96;
+        animation: breath 2.2s ease-in-out infinite;
+      }
+
+      @keyframes breath {
+        0%, 100% { opacity: 0.96; }
+        50% { opacity: 0.36; }
+      }
+
+      #term .cloudterm-search-match { border-radius: 5px; }
+
+      #term .cloudterm-link {
+        text-decoration-color: var(--accent-soft);
+        text-underline-offset: 3px;
+      }
+
+      .xray {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border-left: 1px solid var(--hairline);
+        background: var(--glass-xray);
+      }
+
       .stage.no-xray .xray { display: none; }
-      .xray-head { padding: 9px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      .xray-head strong { font: 500 12px var(--mono); color: var(--text); }
-      .xray-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
-      .xray-stats div { background: #13151a; padding: 6px 10px; }
-      .xray-stats dt { font: 400 10px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; }
-      .xray-stats dd { margin: 2px 0 0; font: 500 12px var(--mono); color: var(--text); }
-      .xray-note { margin: 0; padding: 8px 12px; font-size: 12px; color: var(--dim); border-bottom: 1px solid var(--line); }
-      .xray pre { margin: 0; padding: 10px 12px; font: 400 11px/1.45 var(--mono); color: #b7c2d0; overflow: auto; flex: 1; white-space: pre-wrap; word-break: break-word; }
-      footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 16px; border-top: 1px solid var(--line); font: 400 11px var(--mono); color: var(--dim); flex-wrap: wrap; }
-      code { font-family: var(--mono); color: var(--text); background: var(--raise); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); }
-      @media (max-width: 900px) {
-        .stage { grid-template-columns: 1fr; grid-template-rows: minmax(360px, 1fr) 260px; }
-        .xray { border-left: 0; border-top: 1px solid var(--line); }
+
+      .xray-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 14px 20px 11px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .xray-title {
+        font-size: 12px;
+        font-weight: 550;
+        letter-spacing: 0.01em;
+        color: var(--ink);
+      }
+
+      .xray-count {
+        font-size: 11px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .xray-note {
+        padding: 10px 20px 8px;
+        font-size: 11.5px;
+        line-height: 1.48;
+        color: var(--ink-soft);
+      }
+
+      .xray-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 2px 12px 14px;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--ink-soft);
+      }
+
+      .xray-row {
+        display: grid;
+        grid-template-columns: 24px 1fr;
+        gap: 8px;
+        padding: 3px 8px;
+        border-radius: 7px;
+        transition: background 120ms ease;
+      }
+
+      .xray-row:hover { background: var(--xray-hover); }
+
+      .xray-idx {
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        font-size: 10.5px;
+      }
+
+      .xray-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ink);
+      }
+
+      .xray-tag {
+        color: var(--xray-tag);
+        font-size: 10.5px;
+        margin-right: 5px;
+      }
+
+      @media (max-width: 860px) {
+        body { padding: 12px; gap: 10px; }
+        .vessel-head { padding: 11px 16px 9px; gap: 10px; }
+        .vessel-actions { gap: 11px; }
+        .stage { grid-template-columns: minmax(0, 1fr); }
+        .xray { display: none; }
+        #term { inset: 12px 16px 12px; }
       }
     </style>
   </head>
   <body>
-    <header class="top">
+    <div class="backdrop-art" id="backdrop-art" aria-hidden="true"></div>
+
+    <header class="sky-bar">
       <div class="brand">
-        <h1>cloudterm</h1>
-        <span class="pill live">v0.0.17 · 18 KB gz</span>
-        <span class="pill">DOM + @chenglou/pretext</span>
-        <span class="pill">18/18 VT · 10/10 usability · 11/11 AX</span>
+        <svg class="brand-mark" id="brand-mark" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+          <rect data-r0 x="148" y="106" width="228" height="72" rx="36" fill="#8aa4d6" />
+          <rect data-r1 x="64" y="218" width="384" height="76" rx="38" fill="#1e2544" />
+          <rect data-r2 x="108" y="334" width="212" height="72" rx="36" fill="#1e2544" />
+          <circle data-dot cx="380" cy="370" r="36" fill="#b87654" />
+        </svg>
+        <span class="brand-name">cloudterm</span>
       </div>
-      <nav class="nav" aria-label="Links">
-        <a href="https://termlab.coey.dev/">termlab benchmarks</a>
-        <a href="https://github.com/acoyfellow/cloudterm">github</a>
-        <a href="https://www.npmjs.com/package/cloudterm">npm</a>
-        <a href="/llms.txt">llms.txt</a>
-        <a href="https://customer0.dev/">customer0</a>
-      </nav>
-    </header>
-    <div class="controls" role="toolbar" aria-label="Demo controls">
-      <button id="write-sample" type="button">sample</button>
-      <button id="write-colors" type="button">colors</button>
-      <button id="write-256" type="button">256-color</button>
-      <button id="write-tui" type="button">TUI frame</button>
-      <button id="write-unicode" type="button">unicode + links</button>
-      <button id="write-burst" type="button">10k lines</button>
-      <button id="clear" type="button">clear</button>
-      <input id="search-input" type="search" placeholder="find in buffer..." aria-label="Find in terminal buffer" />
-      <button id="toggle-xray" type="button" class="active" aria-pressed="true">Agent Vision</button>
-      <div class="spacer"></div>
-      <div class="meta">
-        <span id="write-ms">write —</span>
-        <span id="size">80 x 24</span>
-        <span class="focus-pill blurred" id="focus-state">BLURRED</span>
-      </div>
-    </div>
-    <main class="stage" id="stage">
-      <div class="term-pane"><div id="term"></div></div>
-      <aside class="xray" aria-label="Agent Vision DOM inspector">
-        <div class="xray-head">
-          <strong>Agent Vision · live DOM innerText</strong>
-          <span class="pill live">0 ms lag</span>
+      <div class="sky-right">
+        <div class="skin-orbs" role="group" aria-label="Switch terminal skin">
+          <button
+            class="skin-orb active"
+            data-skin-btn="horizon"
+            title="Horizon"
+            aria-label="Horizon skin"
+            style="background: linear-gradient(135deg, #9cb4e2 0%, #e1c0cf 58%, #c98664 100%)"
+          ></button>
+          <button
+            class="skin-orb"
+            data-skin-btn="paper"
+            title="Paper"
+            aria-label="Paper skin"
+            style="background: linear-gradient(135deg, #f6f1e7 0%, #e7decb 65%, #c84b31 100%)"
+          ></button>
+          <button
+            class="skin-orb"
+            data-skin-btn="dusk"
+            title="Dusk"
+            aria-label="Dusk skin"
+            style="background: linear-gradient(135deg, #1b2244 0%, #3b2a4a 58%, #e29d63 100%)"
+          ></button>
+          <button
+            class="skin-orb"
+            data-skin-btn="phosphor"
+            title="Phosphor"
+            aria-label="Phosphor skin"
+            style="background: linear-gradient(135deg, #0b0e12 0%, #17232c 62%, #7cc4ff 100%)"
+          ></button>
         </div>
-        <dl class="xray-stats">
-          <div><dt>DOM lines</dt><dd id="xray-lines">0</dd></div>
-          <div><dt>DOM nodes</dt><dd id="xray-nodes">0</dd></div>
-          <div><dt>Agent tokens</dt><dd id="xray-tokens">0</dd></div>
-          <div><dt>Query replies</dt><dd id="xray-replies">0</dd></div>
-        </dl>
-        <p class="xray-note">What <code>element.innerText</code>, Cmd+F, native selection, screen readers and browser agents read right now. Canvas terminals return 0 tokens.</p>
-        <pre id="xray-text"></pre>
-      </aside>
+        <div class="sky-links">
+          <a href="/docs">docs</a>
+          <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noreferrer">github</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="vessel">
+      <div class="vessel-head">
+        <div class="vessel-actions">
+          <button class="vlink" id="write-colors">palette</button>
+          <button class="vlink" id="write-256">256</button>
+          <button class="vlink" id="write-burst">10k</button>
+          <button class="vlink" id="write-tui">tui</button>
+          <button class="vlink" id="clear">clear</button>
+          <span class="vsep" aria-hidden="true"></span>
+          <button class="vlink" id="toggle-xray" aria-pressed="false">dom</button>
+        </div>
+
+        <div class="vessel-tools">
+          <div class="find-box">
+            <input id="search-input" type="search" placeholder="find" aria-label="Search terminal output" />
+            <button class="find-step" id="search-prev" title="Previous match">↑</button>
+            <button class="find-step" id="search-next" title="Next match">↓</button>
+            <span class="find-count" id="search-status"></span>
+          </div>
+          <span class="live-stat" id="size">— × —</span>
+        </div>
+      </div>
+
+      <div class="stage no-xray" id="stage">
+        <section class="term-pane" aria-label="Interactive cloudterm surface">
+          <div id="term"></div>
+        </section>
+
+        <aside class="xray" aria-label="Live DOM inspector">
+          <div class="xray-head">
+            <span class="xray-title">DOM</span>
+            <span class="xray-count" id="xray-count">0 lines</span>
+          </div>
+          <div class="xray-body" id="xray-body"></div>
+        </aside>
+      </div>
     </main>
-    <footer>
-      <span>Install: <code>npm i cloudterm</code> · Type <code>help</code> in the terminal or click any payload above.</span>
-      <span>MIT · <a href="https://termlab.coey.dev/">Honest benchmark report on termlab.coey.dev</a></span>
-    </footer>
 
     <script type="module" src="./main.ts"></script>
   </body>

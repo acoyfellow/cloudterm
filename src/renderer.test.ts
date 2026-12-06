@@ -201,4 +201,44 @@ describe('DomRenderer', () => {
     renderer.paint();
     expect(scrollTop).toBe(10 * 16 - 24);
   });
+
+  test('keeps recycled line divs in ascending DOM order after scrolling', () => {
+    const { renderer, grid } = createRenderer(12, 4);
+    let scrollTop = 0;
+    Object.defineProperty(renderer.viewport, 'scrollHeight', { configurable: true, get: () => grid.totalLines() * 16 });
+    Object.defineProperty(renderer.viewport, 'scrollTop', { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
+    for (let i = 0; i < 40; i++) {
+      grid.writeAscii(`row ${i}`, defaultAttr());
+      grid.carriageReturn();
+      grid.lineFeed();
+      renderer.paint();
+    }
+    const tops = [...renderer.surface.querySelectorAll<HTMLDivElement>('.cloudterm-line')].map((el) => parseFloat(el.style.top));
+    expect(tops.length).toBeGreaterThan(0);
+    for (let i = 1; i < tops.length; i++) {
+      expect(tops[i]!).toBeGreaterThanOrEqual(tops[i - 1]!);
+    }
+  });
+
+  test('setTheme updates CSS vars, cursorStyle, and custom ANSI palette live', () => {
+    const { renderer, grid } = createRenderer(12, 4);
+    grid.writeAscii('hi', { ...defaultAttr(), fg: 1 });
+    renderer.paint();
+    renderer.setTheme({
+      cursorStyle: 'bar',
+      selection: 'rgba(1, 2, 3, 0.4)',
+      searchMatch: '#abcdef',
+      link: '#123456',
+      palette: ['#000000', '#aa2233'],
+    });
+    renderer.paint();
+    expect(renderer.root.style.getPropertyValue('--ct-selection')).toBe('rgba(1, 2, 3, 0.4)');
+    expect(renderer.root.style.getPropertyValue('--ct-search')).toBe('#abcdef');
+    expect(renderer.root.style.getPropertyValue('--ct-link')).toBe('#123456');
+    const cursor = renderer.surface.querySelector('.cloudterm-cursor') as HTMLDivElement;
+    expect(cursor.getAttribute('data-style')).toBe('bar');
+    expect(cursor.style.width).toBe('2px');
+    const span = renderer.surface.querySelector('.cloudterm-line span') as HTMLSpanElement;
+    expect(span.style.color).toBe('#aa2233');
+  });
 });

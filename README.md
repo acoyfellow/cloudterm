@@ -7,6 +7,12 @@ Tiny DOM-rendered terminal emulator for the web.
 
 Live demo: [cloudterm.customer0.dev](https://cloudterm.customer0.dev/) · Benchmarks & VT conformance: [termlab.coey.dev](https://termlab.coey.dev/)
 
+![cloudterm Horizon skin with live Agent Lens DOM inspector](docs/screenshots/horizon.png)
+
+Pure DOM means the terminal does not have to look like a black `<canvas>` box. Swap typography (monospace or proportional), cursor shape (`block` / `bar` / `underline`), 16-color ANSI palettes, and glass or paper surfaces live with `term.setTheme()`:
+
+![cloudterm live skins: Horizon, Paper, Dusk, and Phosphor](docs/screenshots/skins-quad.png)
+
 ## Quick start
 
 Install the package:
@@ -57,7 +63,7 @@ cloudterm renders selectable terminal text in the DOM and leaves the transport t
 |---|---|
 | Renderer | DOM text with virtualized visible lines |
 | Dependencies | 1 (`@chenglou/pretext`) |
-| Bundle | 61,880 bytes raw, 18,442 bytes gzip (~31 KB gz incl. pretext) |
+| Bundle | 65,560 bytes raw, 19,520 bytes gzip (~32 KB gz incl. pretext) |
 | Agent readability | 11/11 `innerText`, 10/11 a11y, 8/8 input (226 tokens) |
 | VT conformance | 18/18 automated checks |
 | General usability | 10/10 interactive typing, IME, paste, selection & scrollback checks |
@@ -76,6 +82,12 @@ interface Theme {
   cursor: string;
   fontFamily: string;
   fontSize: number;
+  lineHeight?: number;
+  cursorStyle?: 'block' | 'bar' | 'underline';
+  selection?: string;
+  searchMatch?: string;
+  link?: string;
+  palette?: readonly string[];
 }
 interface SearchOptions {
   caseSensitive?: boolean;
@@ -100,6 +112,7 @@ interface Terminal {
   write(data: string | Uint8Array): void;
   fit(): void;
   focus(): void;
+  setTheme(theme: Partial<Theme>): void;
   destroy(): void;
   search(query: string, opts?: SearchOptions): SearchMatch[];
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
@@ -114,7 +127,7 @@ declare function mount(el: HTMLElement, opts: MountOptions): Promise<Terminal>;
 export { MountOptions, type SearchMatch, type SearchOptions, Terminal, type Theme, mount };
 ```
 
-- `Theme.background`, `foreground`, `cursor`, `fontFamily`, and `fontSize` set terminal appearance.
+- `Theme.background`, `foreground`, `cursor`, `fontFamily`, `fontSize`, `lineHeight`, `cursorStyle`, `selection`, `searchMatch`, `link`, and `palette` (16 ANSI colors) style the terminal without CSS overrides; `Terminal.setTheme` updates them live without remounting or losing scrollback.
 - `SearchOptions.caseSensitive` matches letter case; `regex` treats the query as a regular expression.
 - `SearchMatch.line`, `col`, and `length` locate one search result.
 - `MountOptions.onData` receives terminal input bytes.

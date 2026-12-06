@@ -18,8 +18,33 @@ export function defaultAttr(): CellAttr {
 export const DEFAULT_ATTR: CellAttr = Object.freeze(defaultAttr());
 
 const cache = new Map<string, CellAttr>();
+const colorCache = new Map<number, CellAttr>();
+
+function cachedColorAttr(kind: number, color: number): CellAttr {
+  if (color === -1 && kind < 2) return DEFAULT_ATTR;
+  const key = kind * 0x4000000 + color;
+  let existing = colorCache.get(key);
+  if (!existing) {
+    if (colorCache.size >= 4096) colorCache.clear();
+    existing = Object.freeze({
+      fg: kind === 1 ? -1 : color,
+      bg: kind === 1 ? color : -1,
+      bold: kind === 2,
+      italic: false,
+      underline: false,
+      reverse: false,
+    });
+    colorCache.set(key, existing);
+  }
+  return existing;
+}
 
 function canonicalAttr(attr: CellAttr): CellAttr {
+  if (!attr.italic && !attr.underline && !attr.reverse && attr.link === undefined) {
+    if (!attr.bold && attr.bg === -1) return cachedColorAttr(0, attr.fg);
+    if (!attr.bold && attr.fg === -1) return cachedColorAttr(1, attr.bg);
+    if (attr.bold && attr.bg === -1) return cachedColorAttr(2, attr.fg);
+  }
   const key = `${attr.fg},${attr.bg},${+attr.bold}${+attr.italic}${+attr.underline}${+attr.reverse},${attr.link ?? ''}`;
   if (key === '-1,-1,0000,') return DEFAULT_ATTR;
   const existing = cache.get(key);
@@ -28,6 +53,18 @@ function canonicalAttr(attr: CellAttr): CellAttr {
   const canonical = Object.freeze({ ...attr });
   cache.set(key, canonical);
   return canonical;
+}
+
+function withColor(base: CellAttr, isFg: boolean, color: number): CellAttr {
+  if (!base.italic && !base.underline && !base.reverse && base.link === undefined) {
+    if (!base.bold && isFg && base.bg === -1) return cachedColorAttr(0, color);
+    if (!base.bold && !isFg && base.fg === -1) return cachedColorAttr(1, color);
+    if (base.bold && isFg && base.bg === -1) return cachedColorAttr(2, color);
+  }
+  const next: CellAttr = { ...base };
+  if (isFg) next.fg = color;
+  else next.bg = color;
+  return canonicalAttr(next);
 }
 
 const quickSgrCache = new Map<CellAttr, (CellAttr | undefined)[]>();
@@ -248,72 +285,64 @@ export class AnsiParser {
         }
         if (!overflow && finalCode === 0x6d) {
           if (pCount === 0) {
-            const next = cur < 0 ? DEFAULT_ATTR : quickSgr(this.attr, cur);
+            const next = cur < 0 || cur === 0 ? DEFAULT_ATTR : quickSgr(this.attr, cur);
             if (next) {
               this.sink.setAttr((this.attr = next));
               index = end + 1;
               continue;
             }
           } else if (pCount === 1) {
-            const n0 = p0 < 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
-            const n1 = cur < 0 ? DEFAULT_ATTR : n0 && quickSgr(n0, cur);
+            const n0 = p0 < 0 || p0 === 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
+            const n1 = cur < 0 || cur === 0 ? DEFAULT_ATTR : n0 && quickSgr(n0, cur);
             if (n1) {
               this.sink.setAttr((this.attr = n1));
               index = end + 1;
               continue;
             }
           } else if (pCount === 2 && (p0 === 38 || p0 === 48) && p1 === 5 && cur >= 0 && cur <= 255) {
-            const next: CellAttr = { ...this.attr };
-            if (p0 === 38) next.fg = cur;
-            else next.bg = cur;
-            this.sink.setAttr((this.attr = canonicalAttr(next)));
+            this.sink.setAttr((this.attr = withColor(this.attr, p0 === 38, cur)));
             index = end + 1;
             continue;
           } else if (pCount === 4 && (p0 === 38 || p0 === 48) && p1 === 2) {
             const rgb = 0x01000000 | ((p2 & 0xff) << 16) | ((p3 & 0xff) << 8) | (cur & 0xff);
-            const next: CellAttr = { ...this.attr };
-            if (p0 === 38) next.fg = rgb;
-            else next.bg = rgb;
-            this.sink.setAttr((this.attr = canonicalAttr(next)));
+            this.sink.setAttr((this.attr = withColor(this.attr, p0 === 38, rgb)));
             index = end + 1;
             continue;
           } else if (pCount === 5 && (p1 === 38 || p1 === 48) && p2 === 2) {
             const base = p0 < 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
             if (base) {
               const rgb = 0x01000000 | ((p3 & 0xff) << 16) | ((p4 & 0xff) << 8) | (cur & 0xff);
-              const next: CellAttr = { ...base };
-              if (p1 === 38) next.fg = rgb;
-              else next.bg = rgb;
-              this.sink.setAttr((this.attr = canonicalAttr(next)));
+              this.sink.setAttr((this.attr = withColor(base, p1 === 38, rgb)));
               index = end + 1;
               continue;
             }
           } else if (pCount === 3 && (p1 === 38 || p1 === 48) && p2 === 5 && cur >= 0 && cur <= 255) {
             const base = p0 < 0 ? DEFAULT_ATTR : quickSgr(this.attr, p0);
             if (base) {
-              const next: CellAttr = { ...base };
-              if (p1 === 38) next.fg = cur;
-              else next.bg = cur;
-              this.sink.setAttr((this.attr = canonicalAttr(next)));
+              this.sink.setAttr((this.attr = withColor(base, p1 === 38, cur)));
               index = end + 1;
               continue;
             }
           }
         }
       }
-      if (this.state === S_GROUND && !this.g0LineDrawing && first >= 0x20 && first <= 0x7e) {
+      if (this.state === S_GROUND && !this.g0LineDrawing && ((first >= 0x20 && first <= 0x7e) || (first >= 0x80 && (first < 0xd800 || first > 0xdfff)))) {
         if (this.sink.printAscii) {
-          index = this.sink.printAscii(text, index, this.attr);
+          const next = this.sink.printAscii(text, index, this.attr);
+          if (next > index) {
+            index = next;
+            continue;
+          }
+        } else if (first >= 0x20 && first <= 0x7e) {
+          const start = index;
+          do {
+            index += 1;
+          } while (index < text.length && text.charCodeAt(index) >= 0x20 && text.charCodeAt(index) <= 0x7e);
+          if (this.sink.printRunRange) this.sink.printRunRange(text, start, index);
+          else if (this.sink.printRun) this.sink.printRun(text.slice(start, index));
+          else for (let i = start; i < index; i++) this.sink.print(text[i]!);
           continue;
         }
-        const start = index;
-        do {
-          index += 1;
-        } while (index < text.length && text.charCodeAt(index) >= 0x20 && text.charCodeAt(index) <= 0x7e);
-        if (this.sink.printRunRange) this.sink.printRunRange(text, start, index);
-        else if (this.sink.printRun) this.sink.printRun(text.slice(start, index));
-        else for (let i = start; i < index; i++) this.sink.print(text[i]!);
-        continue;
       }
       if (first >= 0xd800 && first <= 0xdbff) {
         if (index + 1 < text.length) {

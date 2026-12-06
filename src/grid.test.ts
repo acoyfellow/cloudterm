@@ -790,4 +790,13 @@ describe('Grid cell interning', () => {
     expect(row[0]!.attr.link).toBe('https://example.com');
     expect(row[2]!.attr.link).toBeUndefined();
   });
+
+  test('CSI 3 J clears scrollback along with the visible screen', () => {
+    const headless = createHeadless(10, 3);
+    for (let i = 0; i < 12; i++) headless.feedString(`line ${i}\r\n`);
+    expect(headless.grid.scrollback.length).toBeGreaterThan(0);
+    headless.feedString('\x1b[3J\x1b[H');
+    expect(headless.grid.scrollback.length).toBe(0);
+    expect(headless.grid.screen[0]![0]!.ch).toBe(' ');
+  });
 });

@@ -222,6 +222,7 @@ export class Grid {
   private strings: string[] = [];
   private stringWidths: number[] = [];
   private stringIndexes = new Map<string, number>();
+  private bmpCache: Int32Array | null = null;
 
   private internString(ch: string): number {
     let i = this.stringIndexes.get(ch);
@@ -474,9 +475,9 @@ export class Grid {
   }
 
   private trimmedRowLen(row: Row): number {
-    this.materializeRow(row);
-    let end = row.codes.length;
-    while (end > 0 && row.codes[end - 1] === 32) end--;
+    let end = row.needsClear ? row.clearStart : row.codes.length;
+    const codes = row.codes;
+    while (end > 0 && codes[end - 1] === 32) end--;
     return end;
   }
 
@@ -531,8 +532,14 @@ export class Grid {
 
       if (groupEnd - idx === 1 && totalCells <= cols) {
         const orig = source[idx]!;
-        const nextRow = makeRow(cols);
-        nextRow.codes.set(orig.codes.subarray(0, totalCells));
+        let nextRow: Row;
+        if (orig.codes.length === cols) {
+          nextRow = orig;
+          nextRow.wrapped = false;
+        } else {
+          nextRow = makeRow(cols);
+          nextRow.codes.set(orig.codes.subarray(0, totalCells));
+        }
         if (hasCursor) {
           newCursorAbs = out.length;
           newCursorCol = Math.min(cols - 1, logicalCursor);
@@ -671,18 +678,36 @@ export class Grid {
     const startCode = row.needsClear && start >= row.clearStart ? 32 : row.codes[start]! & CHAR_MASK;
     if (startCode === CONTINUATION || this.isWideAt(row, start)) this.clearCell(row, start);
     let col = start;
-    while (col < this.cols && index < text.length) {
+    const cols = this.cols;
+    const len = text.length;
+    let cache = this.bmpCache;
+    while (col < cols && index < len) {
       const code = text.charCodeAt(index);
-      if (code < 0x20 || code > 0x7e) break;
-      row.codes[col++] = attrCode | code;
+      if (code >= 0x20 && code <= 0x7e) {
+        row.codes[col++] = attrCode | code;
+        index += 1;
+        continue;
+      }
+      if (code < 0x80 || (code >= 0xd800 && code <= 0xdfff)) break;
+      if (!cache) cache = this.bmpCache = new Int32Array(65536);
+      let entry = cache[code]!;
+      if (entry === 0) {
+        const idx = this.internString(String.fromCharCode(code));
+        entry = ((this.stringWidths[idx]! + 1) << 20) | (128 + idx);
+        cache[code] = entry;
+      }
+      const w = (entry >>> 20) - 1;
+      if (w === 0 || (w === 2 && col + 1 >= cols)) break;
+      row.codes[col++] = attrCode | (entry & 0xfffff);
+      if (w === 2) row.codes[col++] = attrCode | CONTINUATION;
       index += 1;
     }
     if (col !== start) {
       if (row.needsClear) row.clearStart = col;
-      if (col < this.cols && (!row.needsClear || col < row.clearStart) && (row.codes[col]! & CHAR_MASK) === CONTINUATION) row.codes[col] = 32;
+      if (col < cols && (!row.needsClear || col < row.clearStart) && (row.codes[col]! & CHAR_MASK) === CONTINUATION) row.codes[col] = 32;
       this.markRow(this.cursorRow);
-      this.cursorCol = Math.min(col, this.cols - 1);
-      if (col === this.cols) this.pendingWrap = this.autoWrapMode;
+      this.cursorCol = Math.min(col, cols - 1);
+      if (col === cols) this.pendingWrap = this.autoWrapMode;
     }
     return index;
   }
@@ -900,7 +925,14 @@ export class Grid {
   eraseInDisplay(mode: number): void {
     this.clearPendingWrap();
     // 0: cursor to end; 1: start to cursor; 2/3: entire screen
-    if (mode === 2 || mode === 3) {
+    if (mode === 3) {
+      if (!this.inAltScreen && this.scrollback.length > 0) {
+        this.trimmed += this.scrollback.length;
+        this.scrollback = new RingBuffer<Row>(this.maxScrollback);
+      }
+      for (let r = 0; r < this.rows; r++) this.rowsData[r] = makeRow(this.cols);
+      this.markAllVisible();
+    } else if (mode === 2) {
       for (let r = 0; r < this.rows; r++) this.rowsData[r] = makeRow(this.cols);
       this.markRange(0, this.rows - 1);
     } else if (mode === 1) {

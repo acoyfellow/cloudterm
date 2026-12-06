@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="cloudterm animated DOM Cumulus mark">
+  <rect x="148" y="106" width="228" height="72" rx="36" fill="#8aa4d6">
+    <animate attributeName="x" values="148;164;142;148" keyTimes="0;0.38;0.74;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1"/>
+    <animate attributeName="width" values="228;206;242;228" keyTimes="0;0.38;0.74;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1"/>
+  </rect>
+  <rect x="64" y="218" width="384" height="76" rx="38" fill="#1e2544">
+    <animate attributeName="x" values="64;56;74;64" keyTimes="0;0.44;0.78;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1"/>
+    <animate attributeName="width" values="384;396;366;384" keyTimes="0;0.44;0.78;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1"/>
+  </rect>
+  <rect x="108" y="334" width="212" height="72" rx="36" fill="#1e2544">
+    <animate attributeName="width" values="148;238;238;148" keyTimes="0;0.42;0.76;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.3 0 0.2 1;0.4 0 0.6 1;0.45 0 0.2 1"/>
+  </rect>
+  <circle cx="380" cy="370" r="36" fill="#b87654">
+    <animate attributeName="cx" values="316;406;406;316" keyTimes="0;0.42;0.76;1" dur="4.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.3 0 0.2 1;0.4 0 0.6 1;0.45 0 0.2 1"/>
+    <animate attributeName="opacity" values="1;1;0.28;1;0.28;1" keyTimes="0;0.42;0.54;0.66;0.76;1" dur="4.8s" repeatCount="indefinite"/>
+    <animate attributeName="r" values="36;38;33;36" keyTimes="0;0.42;0.66;1" dur="4.8s" repeatCount="indefinite"/>
+  </circle>
+</svg>

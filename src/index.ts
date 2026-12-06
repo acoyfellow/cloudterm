@@ -36,6 +36,7 @@ export interface Terminal {
   write(data: string | Uint8Array): void;
   fit(): void;
   focus(): void;
+  setTheme(theme: Partial<Theme>): void;
   destroy(): void;
   search(query: string, opts?: SearchOptions): SearchMatch[];
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
@@ -129,7 +130,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
     printAscii(text, index, attr) {
       if (!predictions?.size) {
         const next = grid.writeAsciiFused(text, index, attr);
-        lastPrinted = text[next - 1]!;
+        if (next > index) lastPrinted = text[next - 1]!;
         return next;
       }
       while (index < text.length) {
@@ -404,12 +405,17 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
     return { row: grid.cursorRow, col: grid.cursorCol };
   };
 
+  let lastInputAt = -1e9;
   const input = new InputHandler(renderer.root, {
-    onData: opts.onData,
+    onData: (bytes) => {
+      lastInputAt = performance.now();
+      opts.onData(bytes);
+    },
     getApplicationCursorMode: () => grid.applicationCursorMode,
     getBracketedPasteMode: () => grid.bracketedPasteMode,
     predict: predictions
       ? (ev) => {
+          lastInputAt = performance.now();
           if (!predictionAllowed()) return;
           const now = performance.now();
           predictions.prune(now);
@@ -598,7 +604,7 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
       // (a prediction may have been consumed and its ghost needs removal)
       // even if grid had no new dirty lines this batch.
       const force = predictions !== null && predictions.size > 0;
-      if (data.length <= 256 && !rafPending) scheduleImmediatePaint(force);
+      if (data.length <= 64 && !rafPending && performance.now() - lastInputAt < 120) scheduleImmediatePaint(force);
       else schedulePaint(force);
     },
     fit() {
@@ -609,6 +615,13 @@ export async function mount(el: HTMLElement, opts: MountOptions): Promise<Termin
     },
     focus() {
       input.focus();
+    },
+    setTheme(partial) {
+      renderer.setTheme(partial);
+      if (renderer.fit()) {
+        if (opts.onResize) opts.onResize(grid.cols, grid.rows);
+      }
+      renderer.paint();
     },
     search(query, options) {
       return searchGrid(grid, query, options);

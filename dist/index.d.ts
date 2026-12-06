@@ -5,6 +5,12 @@ interface Theme {
   cursor: string;
   fontFamily: string;
   fontSize: number;
+  lineHeight?: number;
+  cursorStyle?: 'block' | 'bar' | 'underline';
+  selection?: string;
+  searchMatch?: string;
+  link?: string;
+  palette?: readonly string[];
 }
 interface SearchOptions {
   caseSensitive?: boolean;
@@ -29,6 +35,7 @@ interface Terminal {
   write(data: string | Uint8Array): void;
   fit(): void;
   focus(): void;
+  setTheme(theme: Partial<Theme>): void;
   destroy(): void;
   search(query: string, opts?: SearchOptions): SearchMatch[];
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;

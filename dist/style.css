@@ -8,7 +8,7 @@
   color: var(--ct-fg, #e6e8eb);
   font-family: var(--ct-font, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   font-size: var(--ct-font-size, 13px);
-  line-height: 1.4;
+  line-height: var(--ct-line-height, 1.4);
   overflow: hidden;
   cursor: text;
 }
@@ -38,15 +38,20 @@
   left: 0;
   right: 0;
   white-space: pre;
-  contain: content;
+  contain: strict;
 }
 
 .cloudterm-line span {
   white-space: pre;
 }
 
+.cloudterm-line ::selection,
+.cloudterm-line::selection {
+  background: var(--ct-selection, rgba(124, 196, 255, 0.35));
+}
+
 .cloudterm-link {
-  color: inherit;
+  color: var(--ct-link, inherit);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -58,9 +63,20 @@
   position: absolute;
   background: var(--ct-cursor, #7cc4ff);
   opacity: 0.4;
-  mix-blend-mode: difference;
+  mix-blend-mode: var(--ct-cursor-blend, difference);
   pointer-events: none;
   z-index: 1;
+}
+
+.cloudterm-cursor[data-style="bar"] {
+  width: 2px;
+  border-radius: 99px;
+  mix-blend-mode: normal;
+}
+
+.cloudterm-cursor[data-style="underline"] {
+  height: 2px;
+  mix-blend-mode: normal;
 }
 
 /* Speculative local echo overlay. The layer holds zero or more ghost glyphs
@@ -70,7 +86,7 @@
 .cloudterm-search-match {
   position: absolute;
   display: none;
-  background: #f6c945;
+  background: var(--ct-search, #f6c945);
   opacity: 0.35;
   pointer-events: none;
   z-index: 1;

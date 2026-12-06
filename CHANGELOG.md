@@ -4,6 +4,13 @@ All notable changes to cloudterm will be documented here.
 
 ## Unreleased
 
+## 0.0.18
+
+- **Live skinning & proportional fonts:** extended `Theme` with `lineHeight`, `cursorStyle` (`'block' | 'bar' | 'underline'`), `selection`, `searchMatch`, `link`, and 16-color `palette`; added `Terminal.setTheme(partial)` with `--ct-*` CSS custom properties and DOM `Range` cursor/search alignment for proportional fonts (monospace stays on the `O(1)` fast path).
+- **Renderer & state fixes:** preserved strictly ascending DOM order on recycled `.cloudterm-line` divs during scroll, guarded `fit()` scroll events to preserve bottom pinning across resizes, and cleared scrollback on `CSI 3 J` (`eraseInDisplay(3)`).
+- **Pass 2 speed improvements:** fused mixed ASCII + BMP Unicode runs with a lazy `Int32Array` glyph cache, integer-keyed 256/truecolor SGR attribute caching, deferred `sizer`/`scrollTop` updates to eliminate double layout passes per frame, FIFO in-place line recycling, flat integer-indexed style tables, and `contain: strict` on line divs.
+- **Demo & docs:** 4 live liquid skins (Horizon, Paper, Dusk, Phosphor), interactive Web Worker TUI (`tui`), dedicated `/docs` reference, and matte 3D DOM Cumulus brand mark.
+
 ## 0.0.17
 
 - **VT conformance 12/18 → 18/18:** DA1/DA2/DA3, DSR (`CSI 5n` / `CSI 6n`), XTVERSION (`CSI > q`), OSC 10/11/12 color queries, DEC Special Graphics (`ESC ( 0` / `ESC ( B`), custom tab stops (`CSI g` TBC / `ESC H` HTS), real line reflow on resize, and synchronized output (`CSI ?2026h/l`).

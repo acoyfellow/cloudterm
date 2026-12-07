@@ -1,0 +1,36 @@
+{
+  "schema": "guardrail.deploy-receipt.v0",
+  "timestamp": "2026-12-07T13:38:49.508Z",
+  "command": [
+    "guardrail",
+    "receipt",
+    "./.guardrail-staged.59580.wrangler.jsonc"
+  ],
+  "configPath": "./.guardrail-staged.59580.wrangler.jsonc",
+  "git": {
+    "sha": "b3784f391d37dcc0316a0574efbe2a106999bf91",
+    "dirty": true,
+    "remote": "https://github.com/acoyfellow/cloudterm.git"
+  },
+  "decision": {
+    "allowed": true,
+    "findings": []
+  },
+  "exposure": {
+    "isPublic": true,
+    "surface": "custom route cloudterm.customer0.dev",
+    "reason": "custom route cloudterm.customer0.dev",
+    "criticalMessage": "Worker is attached to custom route cloudterm.customer0.dev with sensitive bindings",
+    "routes": [
+      "cloudterm.customer0.dev"
+    ],
+    "workersDev": false
+  },
+  "bindings": [],
+  "auth": {
+    "detected": false,
+    "partial": false,
+    "patterns": [],
+    "source": "/Users/jcoeyman/cloudflare/cloudterm/demo/worker.ts"
+  }
+}

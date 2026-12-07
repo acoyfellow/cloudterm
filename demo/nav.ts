@@ -14,6 +14,31 @@ const NAV_CSS = `
 html {
   scrollbar-gutter: stable;
 }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline, rgba(30, 37, 68, 0.24)) transparent;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--hairline, rgba(30, 37, 68, 0.24));
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-soft, rgba(30, 37, 68, 0.48));
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 cloudterm-nav {
   display: block;
   width: 100%;

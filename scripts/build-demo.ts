@@ -66,7 +66,7 @@ cpSync(join(demoDir, 'brand'), join(out, 'brand'), { recursive: true });
 if (existsSync(join(demoDir, 'docs'))) {
   cpSync(join(demoDir, 'docs'), join(out, 'docs'), { recursive: true });
 }
-for (const asset of ['og.png', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '404.html', 'sw.js']) {
+for (const asset of ['og.png', 'favicon.ico', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '404.html', 'sw.js']) {
   const src = join(demoDir, asset);
   if (existsSync(src)) copyFileSync(src, join(out, asset));
 }

@@ -40,15 +40,20 @@ export default {
         }
       }
     }
-    const ct = assetRes.headers.get('content-type') || '';
+    const headers = new Headers(assetRes.headers);
+    headers.set('x-content-type-options', 'nosniff');
+    headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+    if (url.pathname === '/sw.js') {
+      headers.set('cache-control', 'no-cache');
+    }
+    const ct = headers.get('content-type') || '';
     if (ct.includes('text/html')) {
       const skin = resolveRequestSkin(request);
       const html = applySsrSkin(await assetRes.text(), skin);
-      const headers = new Headers(assetRes.headers);
       headers.append('vary', 'Cookie');
       headers.delete('content-length');
       return new Response(html, { status, headers });
     }
-    return assetRes;
+    return new Response(assetRes.body, { status, headers });
   },
 };

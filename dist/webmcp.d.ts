@@ -1,5 +1,12 @@
-import { c as SearchOptions, r as Recorder, s as SearchMatch } from "./timetravel-DnTuVt78.js";
-
+interface SearchOptions {
+  caseSensitive?: boolean;
+  regex?: boolean;
+}
+interface SearchMatch {
+  line: number;
+  col: number;
+  length: number;
+}
 interface SearchableTerminal {
   search(query: string, opts?: SearchOptions): SearchMatch[];
   snapshot(): {
@@ -34,7 +41,6 @@ interface ModelContext {
 }
 interface ExposeOptions {
   prefix?: string;
-  recorder?: Recorder;
   maxMatches?: number;
   modelContext?: ModelContext;
 }

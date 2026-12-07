@@ -29,10 +29,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./timetravel": {
-      "types": "./dist/timetravel.d.ts",
-      "import": "./dist/timetravel.js"
-    },
     "./webmcp": {
       "types": "./dist/webmcp.d.ts",
       "import": "./dist/webmcp.js"

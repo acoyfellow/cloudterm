@@ -19,7 +19,7 @@ export default defineConfig([
   },
   {
     ...shared,
-    entry: ['src/timetravel.ts', 'src/webmcp.ts'],
+    entry: ['src/webmcp.ts'],
     clean: false,
   },
 ]);

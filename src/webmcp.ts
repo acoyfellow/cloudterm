@@ -1,5 +1,4 @@
 import type { SearchOptions, SearchMatch } from './search.js';
-import type { Recorder } from './timetravel.js';
 
 export interface SearchableTerminal {
   search(query: string, opts?: SearchOptions): SearchMatch[];
@@ -27,7 +26,6 @@ interface ModelContext {
 
 export interface ExposeOptions {
   prefix?: string;
-  recorder?: Recorder;
   maxMatches?: number;
   modelContext?: ModelContext;
 }
@@ -94,34 +92,6 @@ export function buildTools(term: SearchableTerminal, options: ExposeOptions = {}
       },
     },
   ];
-  const recorder = options.recorder;
-  if (recorder) {
-    tools.push(
-      {
-        name: `${prefix}_search_history`,
-        description: 'Search every screen the terminal has shown over time, including full-screen apps that scrollback never kept. Returns times in ms.',
-        inputSchema: searchSchema,
-        annotations: { readOnlyHint: true },
-        async execute(input) {
-          const matches = recorder.searchHistory(String(input.query ?? ''), searchOptions(input));
-          return text({ total: matches.length, matches: matches.slice(0, maxMatches) });
-        },
-      },
-      {
-        name: `${prefix}_screen_at`,
-        description: 'Return the screen exactly as it looked at a past time in ms since recording started.',
-        inputSchema: {
-          type: 'object',
-          properties: { t: { type: 'number', description: 'Time in ms since recording started.' } },
-          required: ['t'],
-        },
-        annotations: { readOnlyHint: true },
-        async execute(input) {
-          return text(recorder.frameAt(Number(input.t ?? 0)));
-        },
-      },
-    );
-  }
   return tools;
 }
 

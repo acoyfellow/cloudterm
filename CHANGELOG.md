@@ -4,6 +4,11 @@ All notable changes to cloudterm will be documented here.
 
 ## Unreleased
 
+## 0.0.20
+
+- Fix `autoHeight` sizing: keep `maxRows` during grid compute and size from used lines.
+- README: inline 35s reel, refreshed screenshots, current bundle size.
+
 ## 0.0.19
 
 - **Pure-DOM rendering & virtual scroll optimizations:** replaced native `overflow-y: auto` + `.cloudterm-sizer` with virtual scrolling (`overflow: hidden; contain: strict`, translated `.cloudterm-lines` block-flow container, compatible `scrollTop`/`scrollHeight` descriptors, and draggable `.cloudterm-thumb` overlay scrollbar), eliminating Chrome's 2× per-frame layout churn on live paced streams (`paced-stream` 109.5 ms → 72–82 ms CPU).

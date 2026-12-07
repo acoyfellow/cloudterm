@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { createHeadless } from './headless.js';
-import { createRecorder } from './timetravel.js';
 import { exposeWebMcp, type WebMcpTool } from './webmcp.js';
 
 function fakeModelContext() {
@@ -49,21 +48,13 @@ describe('WebMCP exposure', () => {
     expect(found.matches[0]).toEqual({ line: 6, col: 0, length: 4, text: 'goal' });
   });
 
-  test('with a recorder, agents can search and view past full-screen frames', async () => {
-    let now = 0;
-    const rec = createRecorder({ cols: 30, rows: 4, now: () => now });
-    now = 5;
-    rec.write('$ top\r\n');
-    now = 10;
-    rec.write('\x1b[?1049h\x1b[Hload 9.1 PANIC');
-    now = 15;
-    rec.write('\x1b[?1049l$ ');
+  test('a prefix names the tools and the screen tool reports alt-screen apps', async () => {
     const term = createHeadless(30, 4);
+    term.feedString('$ top\r\n\x1b[?1049h\x1b[Hload 9.1 PANIC');
     const ctx = fakeModelContext();
-    exposeWebMcp(term, { modelContext: ctx, recorder: rec, prefix: 'shell' });
-    const hits = await call(ctx.tools.get('shell_search_history'), { query: 'PANIC' });
-    expect(hits.total).toBe(1);
-    const frame = await call(ctx.tools.get('shell_screen_at'), { t: hits.matches[0].t });
+    exposeWebMcp(term, { modelContext: ctx, prefix: 'shell' });
+    expect([...ctx.tools.keys()]).toEqual(['shell_read_screen', 'shell_search_scrollback']);
+    const frame = await call(ctx.tools.get('shell_read_screen'), {});
     expect(frame.altScreen).toBe(true);
     expect(frame.text).toContain('PANIC');
   });

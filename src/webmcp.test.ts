@@ -28,7 +28,7 @@ describe('WebMCP exposure', () => {
     const ctx = fakeModelContext();
     const exposed = exposeWebMcp(term, { modelContext: ctx });
     expect(exposed.registered).toBe(true);
-    expect([...ctx.tools.keys()]).toEqual(['terminal_read_screen', 'terminal_search_scrollback']);
+    expect([...ctx.tools.keys()]).toEqual(['read_screen', 'search_scrollback', 'last_command', 'wait_for', 'diff', 'errors', 'links'].map((n) => `terminal_${n}`));
     expect([...ctx.tools.values()].every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
     const screen = await call(ctx.tools.get('terminal_read_screen'), {});
     expect(screen.text).not.toContain('ERROR');
@@ -53,7 +53,7 @@ describe('WebMCP exposure', () => {
     term.feedString('$ top\r\n\x1b[?1049h\x1b[Hload 9.1 PANIC');
     const ctx = fakeModelContext();
     exposeWebMcp(term, { modelContext: ctx, prefix: 'shell' });
-    expect([...ctx.tools.keys()]).toEqual(['shell_read_screen', 'shell_search_scrollback']);
+    expect([...ctx.tools.keys()]).toEqual(['read_screen', 'search_scrollback', 'last_command', 'wait_for', 'diff', 'errors', 'links'].map((n) => `shell_${n}`));
     const frame = await call(ctx.tools.get('shell_read_screen'), {});
     expect(frame.altScreen).toBe(true);
     expect(frame.text).toContain('PANIC');
@@ -62,6 +62,6 @@ describe('WebMCP exposure', () => {
   test('does nothing when the browser has no model context', () => {
     const exposed = exposeWebMcp(createHeadless(10, 2), { modelContext: {} });
     expect(exposed.registered).toBe(false);
-    expect(exposed.tools).toHaveLength(2);
+    expect(exposed.tools).toHaveLength(7);
   });
 });

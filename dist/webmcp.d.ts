@@ -1,3 +1,14 @@
+interface CommandBlock {
+  id: number;
+  promptLine: number;
+  commandLine: number;
+  outputLine: number;
+  endLine: number;
+  command: string;
+  output: string;
+  exitCode: number | null;
+  state: 'prompt' | 'running' | 'done';
+}
 interface SearchOptions {
   caseSensitive?: boolean;
   regex?: boolean;
@@ -7,15 +18,17 @@ interface SearchMatch {
   col: number;
   length: number;
 }
-interface SearchableTerminal {
+interface AgentTerminal {
   search(query: string, opts?: SearchOptions): SearchMatch[];
   snapshot(): {
     text: string;
     cols: number;
     rows: number;
     altScreen: boolean;
+    blocks: CommandBlock[];
   };
   serialize(): string;
+  input?(data: string): void;
 }
 interface ToolResult {
   content: {
@@ -42,6 +55,9 @@ interface ModelContext {
 interface ExposeOptions {
   prefix?: string;
   maxMatches?: number;
+  allowInput?: boolean;
+  confirm?: (data: string) => boolean | Promise<boolean>;
+  pollMs?: number;
   modelContext?: ModelContext;
 }
 interface Exposed {
@@ -49,6 +65,6 @@ interface Exposed {
   registered: boolean;
   dispose(): void;
 }
-declare function buildTools(term: SearchableTerminal, options?: ExposeOptions): WebMcpTool[];
-declare function exposeWebMcp(term: SearchableTerminal, options?: ExposeOptions): Exposed;
-export { ExposeOptions, Exposed, SearchableTerminal, ToolResult, WebMcpTool, buildTools, exposeWebMcp };
+declare function buildTools(term: AgentTerminal, options?: ExposeOptions): WebMcpTool[];
+declare function exposeWebMcp(term: AgentTerminal, options?: ExposeOptions): Exposed;
+export { AgentTerminal, ExposeOptions, Exposed, ToolResult, WebMcpTool, buildTools, exposeWebMcp };

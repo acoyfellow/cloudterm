@@ -152,6 +152,7 @@ interface Terminal {
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
   findPrevious(query: string, opts?: SearchOptions): SearchMatch | null;
   clearSearch(): void;
+  input(data: string | Uint8Array): void;
   serialize(): string;
   restore(data: string): void;
   getBlocks(): CommandBlock[];
@@ -184,20 +185,22 @@ export {
 - `onResize`, `onTitle`, `onCwd`, `onClipboard`, and `onBlock` report size, OSC 0/2 title, OSC 7 cwd, OSC 52 clipboard, and OSC 133 command blocks.
 - `interactive: false` mounts a read-only terminal without a hidden textarea or cursor; `autoHeight` dynamically sizes the host height to content (`AutoHeightOptions.minRows`, `maxRows`).
 - `Terminal.getBlocks()`, `snapshot()`, `waitFor(pattern, opts)`, and `waitForIdle(idleMs, timeoutMs)` expose structured state and synchronization for agents and tests.
-- `Terminal.write`, `fit`, `focus`, `destroy`, `search`, `findNext`, `findPrevious`, `clearSearch`, `serialize`, `restore`, `cols`, and `rows` control rendering, search, and state persistence.
+- `Terminal.write`, `fit`, `focus`, `destroy`, `search`, `findNext`, `findPrevious`, `clearSearch`, `input`, `serialize`, `restore`, `cols`, and `rows` control rendering, search, and state persistence.
 - `mount` waits for the host to be measurable and returns a terminal.
 
 ## Search and agents
 
 Browser Cmd+F only finds rows that are in the DOM: the visible screen plus one screen of overscan, because rows are virtualized. `term.search(query)` searches all retained scrollback (`maxScrollback`, default 10,000 lines); `findNext` and `findPrevious` scroll to and highlight each match.
 
-`cloudterm/webmcp` registers read-only tools with [WebMCP](https://github.com/webmachinelearning/webmcp) (`navigator.modelContext`) so an in-browser agent can read the terminal without screenshots:
+`cloudterm/webmcp` registers tools with [WebMCP](https://github.com/webmachinelearning/webmcp) (`navigator.modelContext`) so an in-browser agent can read and drive the terminal as text, without screenshots:
 
 ```ts
 import { exposeWebMcp } from 'cloudterm/webmcp';
 
-const exposed = exposeWebMcp(term);
-exposed.registered;
+const term = await mount(el, { onData: (bytes) => socket.send(bytes) });
+const exposed = exposeWebMcp(term, {
+  confirm: (text) => window.confirm(`Agent wants to type: ${text}`),
+});
 exposed.dispose();
 ```
 
@@ -205,8 +208,16 @@ exposed.dispose();
 |---|---|
 | `terminal_read_screen` | Visible screen text, size, alt-screen flag |
 | `terminal_search_scrollback` | Matches across all scrollback, with line text |
+| `terminal_last_command` | Last command, output, exit code, state (needs OSC 133 prompt marks) |
+| `terminal_wait_for` | Waits for a pattern, or for output to go idle; reports `timedOut` |
+| `terminal_diff` | Only the screen rows that changed since the agent last looked |
+| `terminal_errors` | Red text, error words, stack frames, and commands that exited non-zero |
+| `terminal_links` | OSC 8 hyperlinks, URLs, and file paths with `:line:col` |
+| `terminal_type` | Types text, like a paste |
+| `terminal_key` | Presses one key: `enter`, `tab`, arrows, `escape`, `ctrl-c`, and others |
+| `terminal_run` | Types a command, presses Enter, waits, and returns output and exit code |
 
-The tools cannot type into the terminal. If the browser has no `navigator.modelContext`, nothing is registered and `exposed.tools` still returns the tool objects, so you can pass them to your own MCP server.
+The input tools (`type`, `key`, `run`) are on by default and send bytes through `term.input()`, the same path as keyboard input to `onData`. Pass `confirm` to ask the person before each one; return `false` and nothing is sent. Pass `allowInput: false` to register only the read tools. `run` uses OSC 133 marks for output and exit code when the shell emits them; otherwise it waits for idle output and returns the screen with `exitCode: null`. If the browser has no `navigator.modelContext`, nothing is registered and `exposed.tools` still returns the tool objects, so you can pass them to your own MCP server.
 
 ## Theme via CSS variables
 

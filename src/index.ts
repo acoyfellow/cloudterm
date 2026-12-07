@@ -53,6 +53,7 @@ export interface Terminal {
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
   findPrevious(query: string, opts?: SearchOptions): SearchMatch | null;
   clearSearch(): void;
+  input(data: string | Uint8Array): void;
   serialize(): string;
   restore(data: string): void;
   getBlocks(): CommandBlock[];
@@ -733,6 +734,10 @@ export async function mount(el: HTMLElement, opts: MountOptions = {}): Promise<T
       searchCursor = key === searchKey ? (searchCursor - 1 + Math.max(1, matches.length)) % Math.max(1, matches.length) : matches.length - 1;
       searchKey = key;
       return showMatch(matches[searchCursor] ?? null);
+    },
+    input(data) {
+      lastInputAt = performance.now();
+      emitData(typeof data === 'string' ? replyEncoder.encode(data) : data);
     },
     clearSearch() {
       searchCursor = -1;

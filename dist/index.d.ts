@@ -74,6 +74,7 @@ interface Terminal {
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
   findPrevious(query: string, opts?: SearchOptions): SearchMatch | null;
   clearSearch(): void;
+  input(data: string | Uint8Array): void;
   serialize(): string;
   restore(data: string): void;
   getBlocks(): CommandBlock[];

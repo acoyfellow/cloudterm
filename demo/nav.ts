@@ -1,6 +1,5 @@
 const NAV_ITEMS = [
   { href: '/', label: 'demo', match: (p: string) => p === '/' || p === '/index.html' },
-  { href: '/pi', label: 'pi', match: (p: string) => p === '/pi' || p.startsWith('/pi/') },
   { href: '/repl', label: 'repl', match: (p: string) => p === '/repl' || p.startsWith('/repl/') },
   { href: '/tui', label: 'tui', match: (p: string) => p === '/tui' || p.startsWith('/tui/') },
   { href: '/docs', label: 'docs', match: (p: string) => p === '/docs' || p.startsWith('/docs/') },

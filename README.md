@@ -187,34 +187,16 @@ export {
 - `Terminal.write`, `fit`, `focus`, `destroy`, `search`, `findNext`, `findPrevious`, `clearSearch`, `serialize`, `restore`, `cols`, and `rows` control rendering, search, and state persistence.
 - `mount` waits for the host to be measurable and returns a terminal.
 
-## Search, time travel, and agents
+## Search and agents
 
 Browser Cmd+F only finds rows that are in the DOM: the visible screen plus one screen of overscan, because rows are virtualized. `term.search(query)` searches all retained scrollback (`maxScrollback`, default 10,000 lines); `findNext` and `findPrevious` scroll to and highlight each match.
-
-Scrollback does not keep full-screen apps (`htop`, `vim`, any alt-screen UI). `cloudterm/timetravel` records every write with a timestamp and keeps a serialized keyframe every 64 KB, so any past screen can be rebuilt:
-
-```ts
-import { createRecorder } from 'cloudterm/timetravel';
-
-const rec = createRecorder({ cols: term.cols, rows: term.rows, maxBytes: 8 << 20 });
-socket.onmessage = (e) => {
-  term.write(e.data);
-  rec.write(e.data);
-};
-
-rec.searchHistory('ERROR');
-rec.frameAt(12_400).text;
-rec.exportCast();
-```
-
-`searchHistory` returns `{ t, index, line, col, length, text }` for every screen row that changed to contain the query. `exportCast` writes asciicast v2. Recording keeps everything that was printed, including text later cleared from the screen, so it is off unless you create a recorder. In the tests, a jump into 10,000 recorded writes (759 KB) takes 17.8 ms on an Apple M4 Pro. The module is a separate entry point (13 KB gzip, it includes its own headless parser) and does not change the core bundle.
 
 `cloudterm/webmcp` registers read-only tools with [WebMCP](https://github.com/webmachinelearning/webmcp) (`navigator.modelContext`) so an in-browser agent can read the terminal without screenshots:
 
 ```ts
 import { exposeWebMcp } from 'cloudterm/webmcp';
 
-const exposed = exposeWebMcp(term, { recorder: rec });
+const exposed = exposeWebMcp(term);
 exposed.registered;
 exposed.dispose();
 ```
@@ -223,8 +205,6 @@ exposed.dispose();
 |---|---|
 | `terminal_read_screen` | Visible screen text, size, alt-screen flag |
 | `terminal_search_scrollback` | Matches across all scrollback, with line text |
-| `terminal_search_history` | Matches across every recorded screen, with time (needs `recorder`) |
-| `terminal_screen_at` | The screen at a past time (needs `recorder`) |
 
 The tools cannot type into the terminal. If the browser has no `navigator.modelContext`, nothing is registered and `exposed.tools` still returns the tool objects, so you can pass them to your own MCP server.
 

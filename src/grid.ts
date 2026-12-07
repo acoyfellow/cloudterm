@@ -137,13 +137,11 @@ interface SerializedSnapshot {
 type SerializedLine = Array<[string, number]>;
 
 export class RingBuffer<T> {
-  private values: (T | undefined)[];
+  private values: (T | undefined)[] = [];
   private start = 0;
   length = 0;
 
-  constructor(private readonly capacity: number) {
-    this.values = new Array<T | undefined>(capacity);
-  }
+  constructor(private readonly capacity: number) {}
 
   evicted: T | undefined;
 
@@ -151,6 +149,11 @@ export class RingBuffer<T> {
     this.evicted = undefined;
     if (this.capacity === 0) return false;
     const full = this.length === this.capacity;
+    if (!full && this.start === 0) {
+      this.values[this.length] = value;
+      this.length += 1;
+      return false;
+    }
     const index = (this.start + this.length) % this.capacity;
     if (full) this.evicted = this.values[index];
     this.values[index] = value;
@@ -165,7 +168,7 @@ export class RingBuffer<T> {
   }
 
   clear(): void {
-    this.values.fill(undefined);
+    this.values = [];
     this.start = 0;
     this.length = 0;
   }
@@ -233,7 +236,6 @@ export class Grid {
     this.maxScrollback = Math.max(0, maxScrollback);
     this.scrollback = new RingBuffer<Row>(this.maxScrollback);
     this.rowsData = Array.from({ length: this.rows }, () => makeRow(this.cols));
-    this.altScreen = Array.from({ length: this.rows }, () => makeRow(this.cols));
     this.dirtyRows = new Uint32Array(this.rows);
     this.tabStops = this.makeDefaultTabStops(this.cols);
     this.scrollBottom = this.rows - 1;
@@ -1440,6 +1442,7 @@ export class Grid {
     this.mainScreen = this.rowsData;
     this.mainScrollback = this.scrollback;
     this.mainTrimmed = this.trimmed;
+    if (this.altScreen.length !== this.rows) this.altScreen = Array.from({ length: this.rows }, () => makeRow(this.cols));
     this.rowsData = this.altScreen;
     this.scrollback = new RingBuffer<Row>(this.maxScrollback);
     this.trimmed = 0;

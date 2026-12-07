@@ -5,12 +5,12 @@
   "terminals": [
     {
       "id": "cloudterm",
-      "version": "0.0.17",
-      "gzipBytes": 31733,
+      "version": "0.0.19",
+      "gzipBytes": 36898,
       "canvas": false,
       "textInDom": true,
-      "halfblockMs": 599,
-      "shaderMs": 549
+      "halfblockMs": 535,
+      "shaderMs": 551
     },
     {
       "id": "xterm-dom",
@@ -18,8 +18,8 @@
       "gzipBytes": 87643,
       "canvas": false,
       "textInDom": true,
-      "halfblockMs": 1034,
-      "shaderMs": 800
+      "halfblockMs": 1017,
+      "shaderMs": 784
     },
     {
       "id": "xterm-webgl",
@@ -27,8 +27,8 @@
       "gzipBytes": 122768,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 2509,
-      "shaderMs": 550
+      "halfblockMs": 2522,
+      "shaderMs": 556
     },
     {
       "id": "wterm",
@@ -37,7 +37,7 @@
       "canvas": true,
       "textInDom": true,
       "halfblockMs": 550,
-      "shaderMs": 814
+      "shaderMs": 823
     },
     {
       "id": "wterm-webgl",
@@ -45,7 +45,7 @@
       "gzipBytes": 78871,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 551,
+      "halfblockMs": 550,
       "shaderMs": 550
     },
     {
@@ -54,8 +54,8 @@
       "gzipBytes": 184556,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 1061,
-      "shaderMs": 1051
+      "halfblockMs": 1063,
+      "shaderMs": 1063
     },
     {
       "id": "xterm-dom-beta",
@@ -63,8 +63,8 @@
       "gzipBytes": 83608,
       "canvas": false,
       "textInDom": true,
-      "halfblockMs": 1070,
-      "shaderMs": 802
+      "halfblockMs": 1052,
+      "shaderMs": 768
     },
     {
       "id": "restty",
@@ -72,7 +72,7 @@
       "gzipBytes": 720927,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 566,
+      "halfblockMs": 567,
       "shaderMs": 567
     },
     {
@@ -81,8 +81,8 @@
       "gzipBytes": 67387,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 526,
-      "shaderMs": 536
+      "halfblockMs": 538,
+      "shaderMs": 539
     },
     {
       "id": "t3code-ghostty",
@@ -91,7 +91,7 @@
       "canvas": true,
       "textInDom": false,
       "halfblockMs": 550,
-      "shaderMs": 543
+      "shaderMs": 550
     },
     {
       "id": "auterm",
@@ -99,8 +99,8 @@
       "gzipBytes": 16414,
       "canvas": true,
       "textInDom": false,
-      "halfblockMs": 541,
-      "shaderMs": 537
+      "halfblockMs": 539,
+      "shaderMs": 540
     },
     {
       "id": "hterm-upstream",
@@ -108,8 +108,8 @@
       "gzipBytes": 81528,
       "canvas": false,
       "textInDom": false,
-      "halfblockMs": 3350,
-      "shaderMs": 2033
+      "halfblockMs": 3233,
+      "shaderMs": 1900
     },
     {
       "id": "hterm",
@@ -117,12 +117,12 @@
       "gzipBytes": 143092,
       "canvas": false,
       "textInDom": false,
-      "halfblockMs": 2217,
-      "shaderMs": 1417
+      "halfblockMs": 2184,
+      "shaderMs": 1383
     }
   ],
   "conformance": "18/18",
   "usability": "10/10",
   "axDomNodes": 100,
-  "axReadMs": 23
+  "axReadMs": 25.4
 }

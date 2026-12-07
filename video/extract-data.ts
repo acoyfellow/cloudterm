@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { ReelData } from './cues.ts';
 
-const TERMLAB_OUT = '/Users/jcoeyman/cloudflare/termlab/bench/.out';
+const TERMLAB_OUT = '/Users/jcoeyman/cloudflare/termlab/src/lib';
 const load = (name: string) => JSON.parse(readFileSync(`${TERMLAB_OUT}/${name}-results.json`, 'utf8'));
 
 const bench = load('bench');

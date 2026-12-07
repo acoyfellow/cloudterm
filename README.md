@@ -9,7 +9,7 @@ Live demo: [cloudterm.customer0.dev](https://cloudterm.customer0.dev/) · Benchm
 
 <video src="https://cloudterm.customer0.dev/reel.mp4" poster="docs/screenshots/reel-poster.jpg" controls muted playsinline width="100%"></video>
 
-The 35-second reel above is one cloudterm terminal ([mp4](https://cloudterm.customer0.dev/reel.mp4)). Each frame is 236×130 truecolor half-block cells written as VT escapes, with 0 `<canvas>`. The numbers come from the [termlab](https://termlab.coey.dev/) result files (Apple M4 Pro, Chrome 159, 1 round). The source is in [`video/`](video/): `reel.ts` draws the frames, `audio.ts` builds the soundtrack from the same cue file, and `capture.ts` writes the mp4.
+The 35-second reel above is one cloudterm terminal ([mp4](https://cloudterm.customer0.dev/reel.mp4)). Each frame is 236×130 truecolor half-block cells written as VT escapes, with 0 `<canvas>`. The numbers come from the [termlab](https://termlab.coey.dev/) result files (Apple M4 Pro, Chrome 159, 3 rounds). The source is in [`video/`](video/): `reel.ts` draws the frames, `audio.ts` builds the soundtrack from the same cue file, and `capture.ts` writes the mp4.
 
 ![cloudterm homepage: Horizon skin, TUI act, live DOM inspector open](docs/screenshots/horizon.png)
 

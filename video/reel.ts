@@ -496,7 +496,7 @@ function sceneRace(t: number): { shake: number; ca: number } {
       else stampLeft(lab, xe + 3, y, [200, 230, 255]);
     }
   });
-  const foot = textMask(`3 OF 13 KEEP TEXT IN THE DOM. ${reel.machine.toUpperCase()}, ${reel.browser.toUpperCase()}, 1 ROUND.`, 6, 600);
+  const foot = textMask(`3 OF 13 KEEP TEXT IN THE DOM. ${reel.machine.toUpperCase()}, ${reel.browser.toUpperCase()}, 3 ROUNDS, WALL MS.`, 6, 600);
   stamp(foot, PW / 2, PH - 6, [170, 150, 210]);
   return { shake, ca: shake * 0.4 };
 }

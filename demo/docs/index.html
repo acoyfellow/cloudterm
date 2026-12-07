@@ -623,6 +623,7 @@ interface Terminal {
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
   findPrevious(query: string, opts?: SearchOptions): SearchMatch | null;
   clearSearch(): void;
+  input(data: string | Uint8Array): void;
   serialize(): string;
   restore(data: string): void;
   getBlocks(): CommandBlock[];
@@ -673,6 +674,49 @@ interface Terminal {
 await term.waitFor('Deployed');
 const snap = term.snapshot();</code></pre>
           </div>
+          <h3>Search beyond the screen</h3>
+          <p>
+            Browser <code>Cmd+F</code> finds only rows in the DOM: the visible screen plus one screen of
+            overscan, because rows are virtualized. <code>term.search(query)</code> searches all retained
+            scrollback (<code>maxScrollback</code>, default 10,000 lines), and <code>findNext</code> /
+            <code>findPrevious</code> scroll to and highlight each match.
+          </p>
+          <h3>WebMCP tools</h3>
+          <p>
+            <code>cloudterm/webmcp</code> (3.2 KB gzip, separate import) registers tools with
+            <a href="https://github.com/webmachinelearning/webmcp" target="_blank" rel="noreferrer">WebMCP</a>
+            (<code>navigator.modelContext</code>) so an in-page agent reads and drives the terminal as text.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>copy</button>
+            <pre><code>import { exposeWebMcp } from 'cloudterm/webmcp';
+
+const term = await mount(el, { onData: (bytes) =&gt; socket.send(bytes) });
+exposeWebMcp(term, {
+  confirm: (text) =&gt; window.confirm(`Agent wants to type: ${text}`),
+});</code></pre>
+          </div>
+          <table>
+            <thead><tr><th>Tool</th><th>Returns</th></tr></thead>
+            <tbody>
+              <tr><td><code>terminal_read_screen</code></td><td>Visible screen text, size, alt-screen flag</td></tr>
+              <tr><td><code>terminal_search_scrollback</code></td><td>Matches across all scrollback, with line text</td></tr>
+              <tr><td><code>terminal_last_command</code></td><td>Last command, output, exit code, state (OSC 133)</td></tr>
+              <tr><td><code>terminal_wait_for</code></td><td>Waits for a pattern or idle output; reports <code>timedOut</code></td></tr>
+              <tr><td><code>terminal_diff</code></td><td>Only rows that changed since the agent last looked</td></tr>
+              <tr><td><code>terminal_errors</code></td><td>Red text, error words, stack frames, non-zero exits</td></tr>
+              <tr><td><code>terminal_links</code></td><td>OSC 8 hyperlinks, URLs, file paths with <code>:line:col</code></td></tr>
+              <tr><td><code>terminal_type</code></td><td>Types text, like a paste</td></tr>
+              <tr><td><code>terminal_key</code></td><td>One key: <code>enter</code>, arrows, <code>escape</code>, <code>ctrl-c</code>, and others</td></tr>
+              <tr><td><code>terminal_run</code></td><td>Types a command, waits, returns output and exit code</td></tr>
+            </tbody>
+          </table>
+          <p>
+            Input tools are on by default and send bytes through <code>term.input()</code>, the same path
+            as keyboard input to <code>onData</code>. <code>confirm</code> returning <code>false</code>
+            sends nothing. <code>allowInput: false</code> registers only the read tools. Without OSC 133
+            marks, <code>run</code> waits for idle output and returns <code>exitCode: null</code>.
+          </p>
           <p>
             Machine-readable package docs are served at <a href="/llms.txt">/llms.txt</a>.
           </p>

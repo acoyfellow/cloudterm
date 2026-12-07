@@ -67,7 +67,8 @@ interface Terminal {
   search(query: string, opts?: SearchOptions): SearchMatch[];
   findNext(query: string, opts?: SearchOptions): SearchMatch | null;
   findPrevious(query: string, opts?: SearchOptions): SearchMatch | null;
-  clearSearch(): void; serialize(): string; restore(data: string): void;
+  clearSearch(): void; input(data: string | Uint8Array): void;
+  serialize(): string; restore(data: string): void;
   getBlocks(): CommandBlock[]; snapshot(): TerminalSnapshot;
   waitFor(pattern: string | RegExp, opts?: WaitForOptions): Promise<string>;
   waitForIdle(idleMs?: number, timeoutMs?: number): Promise<string>;
@@ -79,3 +80,15 @@ export {
   type SearchOptions, type Terminal, type TerminalSnapshot, type Theme, type WaitForOptions, mount,
 };
 ```
+
+Search: browser Cmd+F finds only rows in the DOM (visible screen plus one screen of overscan). `term.search()` searches all retained scrollback (default 10,000 lines).
+
+WebMCP (separate import, `cloudterm/webmcp`):
+```ts
+import { exposeWebMcp } from 'cloudterm/webmcp';
+const exposed = exposeWebMcp(term, { confirm: (text) => window.confirm(text) });
+```
+Read tools: terminal_read_screen, terminal_search_scrollback, terminal_last_command, terminal_wait_for, terminal_diff, terminal_errors, terminal_links.
+Input tools (on by default, send through `term.input()`): terminal_type, terminal_key, terminal_run.
+Options: `prefix`, `maxMatches`, `allowInput` (default true), `confirm(data)` (false sends nothing), `pollMs`, `modelContext`.
+Without `navigator.modelContext`, nothing is registered and `exposed.tools` returns the tool objects for your own MCP server.

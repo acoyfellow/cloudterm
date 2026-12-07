@@ -291,10 +291,10 @@ export class DomRenderer {
     const w = rect.width - 2;
     const h = rect.height;
     const cols = w > 0 ? Math.max(1, Math.floor(w / this.charWidth)) : this.grid.cols;
-    const rows = h > 0
-      ? Math.max(1, Math.floor(h / this.lineHeight))
-      : this.autoHeight
-        ? Math.max(1, this.autoHeight.maxRows ?? this.grid.rows)
+    const rows = this.autoHeight
+      ? Math.max(1, this.autoHeight.maxRows ?? this.grid.rows)
+      : h > 0
+        ? Math.max(1, Math.floor(h / this.lineHeight))
         : 1;
     return { cols, rows };
   }
@@ -325,8 +325,7 @@ export class DomRenderer {
       this.grid.dirtyAll = true;
     }
     const total = this.grid.totalLines();
-    const targetHeight = total * this.lineHeight;
-    const heightChanged = targetHeight !== this.lastTargetHeight;
+    let contentLines = total;
     const vp = this.viewport;
     let vpHeight = this.lastVpHeight;
     if (vpHeight === 0) {
@@ -337,7 +336,9 @@ export class DomRenderer {
     if (this.autoHeight) {
       const minR = Math.max(1, this.autoHeight.minRows ?? 1);
       const maxR = Math.max(minR, this.autoHeight.maxRows ?? 24);
-      const desiredRows = Math.max(minR, Math.min(maxR, this.grid.usedLineCount()));
+      const used = this.grid.usedLineCount();
+      contentLines = Math.max(minR, used);
+      const desiredRows = Math.min(maxR, contentLines);
       const desiredPx = desiredRows * this.lineHeight;
       if (desiredPx !== this.lastAutoHeightPx) {
         this.lastAutoHeightPx = desiredPx;
@@ -346,6 +347,9 @@ export class DomRenderer {
         vpHeight = desiredPx;
       }
     }
+
+    const targetHeight = contentLines * this.lineHeight;
+    const heightChanged = targetHeight !== this.lastTargetHeight;
 
     let scrollTop = this.lastScrollTop;
     if (heightChanged) this.lastTargetHeight = targetHeight;

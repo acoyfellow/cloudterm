@@ -218,7 +218,12 @@ const container = document.getElementById('repl-term') as HTMLDivElement;
 const backdrop = document.getElementById('backdrop-art') as HTMLDivElement;
 
 const urlSkin = new URLSearchParams(location.search).get('skin') as SkinId | null;
-let currentSkin: SkinId = urlSkin && urlSkin in SKINS ? urlSkin : 'dusk';
+const ssrSkin = document.documentElement.dataset.skin as SkinId | undefined;
+let currentSkin: SkinId = urlSkin && urlSkin in SKINS
+  ? urlSkin
+  : ssrSkin && ssrSkin in SKINS
+    ? ssrSkin
+    : 'horizon';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

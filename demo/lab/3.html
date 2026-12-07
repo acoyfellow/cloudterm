@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-skin="horizon">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab 3: Real Engine — cloudterm</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&display=swap" rel="stylesheet" />
+    <style>
+      :root { --bg: #d9e1ef; --ink: #1e2544; --ink-soft: rgba(30,37,68,.72); --hairline: rgba(30,37,68,.14); --vessel: rgba(250,248,253,.76); --vessel-edge: rgba(255,255,255,.82); --accent: #b87654; --font: 'Google Sans Flex', sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace; }
+      html[data-skin='paper'] { --bg: #f4efe6; --ink: #1f1b16; --ink-soft: rgba(31,27,22,.74); --hairline: rgba(31,27,22,.14); --vessel: rgba(253,251,246,.88); --vessel-edge: rgba(255,255,255,.94); --accent: #c84b31; }
+      html[data-skin='dusk'] { --bg: #101426; --ink: #eef1fb; --ink-soft: rgba(238,241,251,.76); --hairline: rgba(238,241,251,.14); --vessel: rgba(14,18,34,.84); --vessel-edge: rgba(255,255,255,.14); --accent: #e29d63; }
+      html[data-skin='phosphor'] { --bg: #0b0e12; --ink: #e4ebf2; --ink-soft: rgba(228,235,242,.72); --hairline: rgba(228,235,242,.13); --vessel: rgba(11,14,18,.9); --vessel-edge: rgba(124,196,255,.16); --accent: #7cc4ff; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body { font-family: var(--font); color: var(--ink); background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 18px 26px 24px; gap: 14px; overflow: hidden; }
+      .backdrop-art { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: 0.42; z-index: 0; pointer-events: none; }
+      .sky-bar, .vessel { position: relative; z-index: 1; }
+      .sky-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 560; font-size: 15.5px; }
+      .brand svg { width: 24px; height: 24px; }
+      .sky-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      .lab-nav { display: flex; gap: 6px; font-size: 12.5px; }
+      .lab-nav a { color: var(--ink-soft); text-decoration: none; padding: 4px 10px; border-radius: 99px; border: 1px solid transparent; }
+      .lab-nav a.active { color: var(--ink); border-color: var(--accent); background: rgba(255,255,255,.08); }
+      .skin-orbs { display: flex; gap: 7px; }
+      .skin-orb { width: 15px; height: 15px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.72); cursor: pointer; padding: 0; }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+      .vessel { display: grid; grid-template-rows: auto minmax(0, 1fr); border-radius: 18px; border: 1px solid var(--vessel-edge); background: var(--vessel); backdrop-filter: blur(22px) saturate(135%); overflow: hidden; min-height: 0; }
+      .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--hairline); font-size: 12.5px; flex-wrap: wrap; }
+      .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+      .pills button { font: 500 12px/1 var(--mono); padding: 5px 10px; border-radius: 99px; border: 1px solid var(--hairline); background: transparent; color: var(--ink-soft); cursor: pointer; }
+      .pills button.active, .pills button:hover { color: var(--ink); border-color: var(--accent); }
+      .term-wrap { position: relative; min-height: 0; }
+      #term-host { position: absolute; inset: 12px 18px; }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art"></div>
+    <cloudterm-nav skin="horizon">
+      <nav class="lab-nav">
+        <a href="/lab/1">1 peel</a>
+        <a href="/lab/2">2 explode</a>
+        <a href="/lab/3" class="active">3 engine</a>
+        <a href="/lab/4">4 editorial</a>
+        <a href="/lab/5">5 8M fluid</a>
+      </nav>
+    </cloudterm-nav>
+    <script src="/nav.js"></script>
+    <main class="vessel">
+      <div class="bar">
+        <div class="pills">
+          <button data-font="mono" class="active" type="button">IBM Plex Mono</button>
+          <button data-font="sans" type="button">Google Sans Flex</button>
+          <button data-font="serif" type="button">Newsreader Serif</button>
+        </div>
+        <div class="pills">
+          <button data-cmd="Array.from({length: 8}, (_, i) => 2 ** i)" type="button">run js</button>
+          <button data-cmd="fry" type="button">run fry (60fps)</button>
+          <button data-cmd="blocks" type="button">inspect blocks</button>
+        </div>
+      </div>
+      <div class="term-wrap"><div id="term-host"></div></div>
+    </main>
+    <script type="module" src="/lab/3.js"></script>
+  </body>
+</html>

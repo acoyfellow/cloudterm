@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-skin="paper">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab 4: Unboxed Editorial — cloudterm</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&display=swap" rel="stylesheet" />
+    <style>
+      :root { --bg: #d9e1ef; --ink: #1e2544; --ink-soft: rgba(30,37,68,.74); --hairline: rgba(30,37,68,.15); --vessel: rgba(250,248,253,.66); --accent: #b87654; --font: 'Google Sans Flex', sans-serif; --serif: 'Newsreader', Georgia, serif; --mono: 'IBM Plex Mono', ui-monospace, monospace; }
+      html[data-skin='paper'] { --bg: #f4efe6; --ink: #1f1b16; --ink-soft: rgba(31,27,22,.74); --hairline: rgba(31,27,22,.15); --vessel: rgba(253,251,246,.82); --accent: #c84b31; }
+      html[data-skin='dusk'] { --bg: #101426; --ink: #eef1fb; --ink-soft: rgba(238,241,251,.76); --hairline: rgba(238,241,251,.15); --vessel: rgba(18,24,44,.72); --accent: #e29d63; }
+      html[data-skin='phosphor'] { --bg: #0b0e12; --ink: #e4ebf2; --ink-soft: rgba(228,235,242,.72); --hairline: rgba(228,235,242,.14); --vessel: rgba(14,18,24,.78); --accent: #7cc4ff; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body { font-family: var(--font); color: var(--ink); background: var(--bg); padding: 18px 26px 64px; position: relative; }
+      .backdrop-art { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: 0.34; z-index: 0; pointer-events: none; }
+      .sky-bar, .sheet { position: relative; z-index: 1; }
+      .sky-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; max-width: 920px; margin: 0 auto 36px; }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 560; font-size: 15.5px; }
+      .brand svg { width: 24px; height: 24px; }
+      .sky-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      .lab-nav { display: flex; gap: 6px; font-size: 12.5px; }
+      .lab-nav a { color: var(--ink-soft); text-decoration: none; padding: 4px 10px; border-radius: 99px; border: 1px solid transparent; }
+      .lab-nav a.active { color: var(--ink); border-color: var(--accent); background: rgba(255,255,255,.12); }
+      .skin-orbs { display: flex; gap: 7px; }
+      .skin-orb { width: 15px; height: 15px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.72); cursor: pointer; padding: 0; }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+
+      .sheet { max-width: 820px; margin: 0 auto; display: grid; gap: 36px; }
+      .lead h1 { font: 400 clamp(32px, 5vw, 52px)/1.08 var(--serif); letter-spacing: -0.02em; margin: 0 0 12px; }
+      .lead p { font: 400 17px/1.6 var(--serif); color: var(--ink-soft); margin: 0; max-width: 58ch; }
+      .ribbon { border-radius: 14px; overflow: hidden; border: 1px solid var(--hairline); min-height: 98px; }
+      .chapter { display: grid; gap: 12px; padding-top: 24px; border-top: 1px solid var(--hairline); }
+      .kicker { font: 500 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+      .chapter p { margin: 0; font: 400 15.5px/1.65 var(--font); color: var(--ink-soft); max-width: 64ch; }
+      .inline-term { padding: 14px 18px; border-left: 2px solid var(--accent); background: var(--vessel); border-radius: 0 12px 12px 0; backdrop-filter: blur(14px); }
+      .inline-term-repl { min-height: 92px; }
+      .inline-term-agent { min-height: 108px; }
+      .agent-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+      .snap-card { margin: 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--vessel); font: 400 12px/1.55 var(--mono); overflow-x: auto; white-space: pre-wrap; color: var(--ink-soft); }
+      .actions { display: flex; gap: 8px; }
+      .actions button { font: 500 12px/1 var(--mono); padding: 6px 12px; border-radius: 99px; border: 1px solid var(--hairline); background: var(--vessel); color: var(--ink); cursor: pointer; }
+      .actions button:hover { border-color: var(--accent); }
+      @media (max-width: 720px) { .agent-grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art"></div>
+    <cloudterm-nav skin="paper">
+      <nav class="lab-nav">
+        <a href="/lab/1">1 peel</a>
+        <a href="/lab/2">2 explode</a>
+        <a href="/lab/3">3 engine</a>
+        <a href="/lab/4" class="active">4 editorial</a>
+        <a href="/lab/5">5 8M fluid</a>
+      </nav>
+    </cloudterm-nav>
+    <script src="/nav.js"></script>
+    <article class="sheet">
+      <section class="lead">
+        <h1>A terminal that doesn’t have to look like a terminal.</h1>
+        <p>Every element below is a live <code>cloudterm</code> instance — zero canvas, zero WASM, real selectable DOM text woven directly into the page.</p>
+      </section>
+      <div class="ribbon" id="term-ribbon"></div>
+      <section class="chapter">
+        <div class="kicker">Inline autoHeight REPL</div>
+        <p>Click inside the borderless strip below and type any JavaScript expression. The terminal expands naturally with the document as lines accumulate.</p>
+        <div class="inline-term inline-term-repl"><div id="term-repl"></div></div>
+      </section>
+      <section class="chapter">
+        <div class="kicker">Agent-observed transcript · OSC 133 + snapshot()</div>
+        <p>Non-interactive output streams emit structured command blocks directly to JavaScript and tag every DOM row with <code>data-block-id</code> and <code>data-exit-code</code>.</p>
+        <div class="actions"><button id="run-deploy" type="button">stream simulated deploy</button></div>
+        <div class="agent-grid">
+          <div class="inline-term inline-term-agent"><div id="term-agent"></div></div>
+          <pre class="snap-card" id="snap-json">{}</pre>
+        </div>
+      </section>
+    </article>
+    <script type="module" src="/lab/4.js"></script>
+  </body>
+</html>

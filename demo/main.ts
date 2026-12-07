@@ -134,6 +134,8 @@ function isSkinId(v: string | null): v is SkinSpec['id'] {
 function initialSkinId(): SkinSpec['id'] {
   const fromQuery = new URLSearchParams(location.search).get('skin');
   if (isSkinId(fromQuery)) return fromQuery;
+  const fromSsr = document.documentElement.dataset.skin ?? null;
+  if (isSkinId(fromSsr)) return fromSsr;
   try {
     const saved = localStorage.getItem('cloudterm:skin');
     if (isSkinId(saved)) return saved;

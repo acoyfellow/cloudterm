@@ -571,55 +571,8 @@
   <body>
     <div class="backdrop-art" id="backdrop-art" aria-hidden="true"></div>
 
-    <header class="sky-bar">
-      <div class="brand">
-        <svg class="brand-mark" id="brand-mark" viewBox="0 0 512 512" fill="none" aria-hidden="true">
-          <rect data-r0 x="148" y="106" width="228" height="72" rx="36" fill="#8aa4d6" />
-          <rect data-r1 x="64" y="218" width="384" height="76" rx="38" fill="#1e2544" />
-          <rect data-r2 x="108" y="334" width="212" height="72" rx="36" fill="#1e2544" />
-          <circle data-dot cx="380" cy="370" r="36" fill="#b87654" />
-        </svg>
-        <span class="brand-name">cloudterm</span>
-      </div>
-      <div class="sky-right">
-        <div class="skin-orbs" role="group" aria-label="Switch terminal skin">
-          <button
-            class="skin-orb active"
-            data-skin-btn="horizon"
-            title="Horizon"
-            aria-label="Horizon skin"
-            style="background: linear-gradient(135deg, #9cb4e2 0%, #e1c0cf 58%, #c98664 100%)"
-          ></button>
-          <button
-            class="skin-orb"
-            data-skin-btn="paper"
-            title="Paper"
-            aria-label="Paper skin"
-            style="background: linear-gradient(135deg, #f6f1e7 0%, #e7decb 65%, #c84b31 100%)"
-          ></button>
-          <button
-            class="skin-orb"
-            data-skin-btn="dusk"
-            title="Dusk"
-            aria-label="Dusk skin"
-            style="background: linear-gradient(135deg, #1b2244 0%, #3b2a4a 58%, #e29d63 100%)"
-          ></button>
-          <button
-            class="skin-orb"
-            data-skin-btn="phosphor"
-            title="Phosphor"
-            aria-label="Phosphor skin"
-            style="background: linear-gradient(135deg, #0b0e12 0%, #17232c 62%, #7cc4ff 100%)"
-          ></button>
-        </div>
-        <div class="sky-links">
-          <a href="/tui">tui</a>
-          <a href="/repl">repl</a>
-          <a href="/docs">docs</a>
-          <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noreferrer">github</a>
-        </div>
-      </div>
-    </header>
+    <cloudterm-nav skin="horizon"></cloudterm-nav>
+    <script type="module" src="./nav.ts"></script>
 
     <main class="vessel">
       <div class="vessel-head">

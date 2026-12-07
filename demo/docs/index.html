@@ -202,10 +202,12 @@
       .sky-links a { color: var(--ink-soft); text-decoration: none; }
       .sky-links a:hover, .sky-links a.here { color: var(--ink); font-weight: 500; }
 
+      cloudterm-nav { margin-bottom: 12px; }
+
       .vessel {
         position: relative;
         z-index: 2;
-        max-width: 1180px;
+        max-width: 1228px;
         margin: 0 auto;
         border-radius: var(--vessel-radius);
         background: var(--glass);
@@ -407,27 +409,8 @@
   <body>
     <div class="backdrop-art" id="backdrop-art" aria-hidden="true"></div>
 
-    <header class="sky-bar">
-      <a class="brand" href="/">
-        <img class="brand-mark" id="brand-mark" src="/brand/mark-horizon.svg" alt="" />
-        <span class="brand-name">cloudterm</span>
-      </a>
-      <div class="sky-right">
-        <div class="skin-orbs" role="group" aria-label="Switch documentation skin">
-          <button class="skin-orb active" data-skin-btn="horizon" title="Horizon" aria-label="Horizon skin" style="background: linear-gradient(135deg, #9cb4e2 0%, #e1c0cf 58%, #c98664 100%)"></button>
-          <button class="skin-orb" data-skin-btn="paper" title="Paper" aria-label="Paper skin" style="background: linear-gradient(135deg, #f6f1e7 0%, #e7decb 65%, #c84b31 100%)"></button>
-          <button class="skin-orb" data-skin-btn="dusk" title="Dusk" aria-label="Dusk skin" style="background: linear-gradient(135deg, #1b2244 0%, #3b2a4a 58%, #e29d63 100%)"></button>
-          <button class="skin-orb" data-skin-btn="phosphor" title="Phosphor" aria-label="Phosphor skin" style="background: linear-gradient(135deg, #0b0e12 0%, #17232c 62%, #7cc4ff 100%)"></button>
-        </div>
-        <div class="sky-links">
-          <a href="/">demo</a>
-          <a href="/tui">tui</a>
-          <a href="/repl">repl</a>
-          <a href="/docs" class="here">docs</a>
-          <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noreferrer">github</a>
-        </div>
-      </div>
-    </header>
+    <cloudterm-nav skin="horizon"></cloudterm-nav>
+    <script src="/nav.js"></script>
 
     <div class="vessel">
       <aside class="rail">
@@ -774,7 +757,7 @@ term.write(enc.encode('\x1b[&gt;1u\x1b]133;A\x07&gt; \x1b]133;B\x07'));</code></
         const key = ARTS[id] ? id : 'horizon';
         document.documentElement.dataset.skin = key;
         artEl.style.backgroundImage = 'url("' + ARTS[key].art + '")';
-        markEl.src = '/brand/mark-' + key + '.svg';
+        if (markEl && 'src' in markEl) markEl.src = '/brand/mark-' + key + '.svg';
         meta?.setAttribute('content', ARTS[key].color);
         for (const b of buttons) b.classList.toggle('active', b.dataset.skinBtn === key);
         try { localStorage.setItem('cloudterm:skin', key); } catch {}
@@ -782,9 +765,8 @@ term.write(enc.encode('\x1b[&gt;1u\x1b]133;A\x07&gt; \x1b]133;B\x07'));</code></
 
       for (const b of buttons) b.onclick = () => applySkin(b.dataset.skinBtn);
       const q = new URLSearchParams(location.search).get('skin');
-      let saved = null;
-      try { saved = localStorage.getItem('cloudterm:skin'); } catch {}
-      applySkin(q || saved || 'horizon');
+      const ssr = document.documentElement.dataset.skin;
+      applySkin(q || ssr || 'horizon');
 
       const KW = new Set([
         'import', 'from', 'export', 'const', 'let', 'var', 'await', 'async', 'function',

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en" data-skin="horizon">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pi on cloudterm — Workers AI + URL snapshots + multiplayer DOM</title>
+    <meta name="description" content="Interactive pi terminal in pure HTML DOM backed by Cloudflare Workers AI (@cf/ibm-granite/granite-4.0-h-micro), shareable #hash URL sessions, deep links, and CSS Custom Highlight multiplayer presence." />
+    <link rel="icon" type="image/svg+xml" href="/brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #d9e1ef;
+        --ink: #1e2544;
+        --ink-soft: rgba(30, 37, 68, 0.72);
+        --hairline: rgba(30, 37, 68, 0.14);
+        --vessel: rgba(251, 250, 253, 0.84);
+        --vessel-edge: rgba(255, 255, 255, 0.72);
+        --pill: rgba(255, 255, 255, 0.62);
+        --accent: #b87654;
+        --font: 'Google Sans Flex', -apple-system, sans-serif;
+        --mono: 'IBM Plex Mono', ui-monospace, monospace;
+      }
+      html[data-skin='paper'] {
+        --bg: #f4efe6; --ink: #1f1b16; --ink-soft: rgba(31, 27, 22, 0.72);
+        --hairline: rgba(31, 27, 22, 0.14); --vessel: rgba(255, 252, 246, 0.90);
+        --vessel-edge: rgba(31, 27, 22, 0.14); --pill: rgba(255, 252, 246, 0.82); --accent: #c84b31;
+      }
+      html[data-skin='dusk'] {
+        --bg: #101528; --ink: #eef1fb; --ink-soft: rgba(238, 241, 251, 0.72);
+        --hairline: rgba(238, 241, 251, 0.14); --vessel: rgba(14, 18, 34, 0.82);
+        --vessel-edge: rgba(255, 255, 255, 0.14); --pill: rgba(22, 28, 52, 0.76); --accent: #e29d63;
+      }
+      html[data-skin='phosphor'] {
+        --bg: #070a0e; --ink: #e4ebf2; --ink-soft: rgba(228, 235, 242, 0.72);
+        --hairline: rgba(228, 235, 242, 0.13); --vessel: rgba(9, 13, 18, 0.92);
+        --vessel-edge: rgba(124, 196, 255, 0.18); --pill: rgba(14, 20, 28, 0.84); --accent: #7cc4ff;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: var(--font);
+        color: var(--ink);
+        background: var(--bg);
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        padding: 16px 26px 22px;
+        gap: 12px;
+        overflow: hidden;
+      }
+      .backdrop-art {
+        position: fixed; inset: 0;
+        background-size: cover; background-position: center;
+        opacity: 0.42; z-index: 0; pointer-events: none;
+      }
+      .sky-bar, .vessel { position: relative; z-index: 1; }
+      .sky-bar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; flex-wrap: wrap;
+      }
+      .brand {
+        display: flex; align-items: center; gap: 10px;
+        text-decoration: none; color: var(--ink);
+        font-weight: 560; font-size: 15.5px; letter-spacing: -0.02em;
+      }
+      .brand svg { width: 24px; height: 24px; flex: none; }
+      .sky-nav { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+      .sky-nav a { color: var(--ink-soft); text-decoration: none; }
+      .sky-nav a.active { color: var(--ink); font-weight: 560; }
+      .sky-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .ctrl-btn {
+        font: 500 11.5px/1 var(--mono);
+        padding: 6px 10px;
+        border-radius: 99px;
+        border: 1px solid var(--hairline);
+        background: var(--pill);
+        color: var(--ink);
+        cursor: pointer;
+        backdrop-filter: blur(10px);
+        white-space: nowrap;
+      }
+      .ctrl-btn:hover { border-color: var(--accent); }
+      .ctrl-btn.active { border-color: var(--accent); color: var(--accent); }
+      .peers-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        font: 500 11.5px/1 var(--mono);
+        padding: 6px 10px;
+        border-radius: 99px;
+        border: 1px solid var(--hairline);
+        background: var(--pill);
+        color: var(--ink-soft);
+      }
+      .peer-dot { width: 7px; height: 7px; border-radius: 99px; display: inline-block; }
+      .skin-orbs { display: flex; gap: 6px; margin-left: 4px; }
+      .skin-orb {
+        width: 14px; height: 14px; border-radius: 99px;
+        border: 1.5px solid rgba(255, 255, 255, 0.72);
+        cursor: pointer; padding: 0;
+      }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+
+      .vessel {
+        position: relative;
+        width: 100%;
+        max-width: 1228px;
+        margin: 0 auto;
+        border-radius: 18px;
+        border: 1px solid var(--vessel-edge);
+        background: var(--vessel);
+        backdrop-filter: blur(22px) saturate(140%);
+        overflow: hidden;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      .sub-bar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; padding: 9px 16px;
+        border-bottom: 1px solid var(--hairline);
+        font: 400 11.5px/1.2 var(--mono);
+        color: var(--ink-soft);
+        flex-wrap: wrap;
+      }
+      .sub-left, .sub-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .status-note { color: var(--accent); font-weight: 500; }
+      #term-host { position: relative; min-height: 0; width: 100%; height: 100%; padding: 12px 16px; }
+
+      .cloudterm-line.block-flash {
+        outline: 1.5px solid var(--accent);
+        background: rgba(184, 118, 84, 0.16);
+        border-radius: 4px;
+      }
+
+      ::highlight(peer-0) { background: rgba(226, 157, 99, 0.34); }
+      ::highlight(peer-1) { background: rgba(96, 165, 250, 0.34); }
+      ::highlight(peer-2) { background: rgba(167, 139, 250, 0.34); }
+      ::highlight(peer-3) { background: rgba(52, 211, 153, 0.34); }
+
+      .sel-bar {
+        position: fixed;
+        z-index: 40;
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 99px;
+        background: var(--ink);
+        color: var(--bg);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+        font: 500 11px/1 var(--mono);
+      }
+      .sel-bar.open { display: flex; }
+      .sel-bar button {
+        border: 0; background: transparent; color: inherit;
+        font: inherit; padding: 4px 7px; border-radius: 99px; cursor: pointer;
+      }
+      .sel-bar button:hover { background: rgba(255, 255, 255, 0.16); }
+
+      .peer-tags { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+      .peer-tag {
+        position: fixed;
+        padding: 2px 7px;
+        border-radius: 99px;
+        font: 500 10px/1.2 var(--mono);
+        color: #fff;
+        transform: translateY(-115%);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 640px) {
+        body { padding: 10px 10px 12px; }
+        .sky-nav { gap: 10px; font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art"></div>
+    <cloudterm-nav skin="horizon"></cloudterm-nav>
+    <script src="/nav.js"></script>
+
+    <main class="vessel">
+      <div class="sub-bar">
+        <div class="sub-left">
+          <span id="model-pill">@cf/ibm-granite/granite-4.0-h-micro ($0.017/1M)</span>
+          <span id="room-pill">room: lobby</span>
+          <span class="status-note" id="status-note"></span>
+        </div>
+        <div class="sub-right">
+          <button class="ctrl-btn" id="btn-share" type="button" title="C23: serialize() + deflate-raw into location.hash">share url</button>
+          <button class="ctrl-btn" id="btn-clone-tab" type="button" title="C25: open second tab in same room to test Figma-style selection presence">open peer tab</button>
+          <span class="peers-chip" id="peers-chip"><span class="peer-dot" id="self-dot"></span><span id="peers-label">1 viewer</span></span>
+          <button class="ctrl-btn active" data-font="mono" type="button">mono</button>
+          <button class="ctrl-btn" data-font="sans" type="button">sans</button>
+          <button class="ctrl-btn" data-font="serif" type="button">serif</button>
+          <button class="ctrl-btn" id="btn-zoom-out" type="button">A-</button>
+          <button class="ctrl-btn" id="btn-zoom-in" type="button">A+</button>
+        </div>
+      </div>
+      <div id="term-host"></div>
+    </main>
+
+    <div class="sel-bar" id="sel-bar" role="toolbar" aria-label="Selection actions">
+      <button id="sel-text-link" type="button">copy #:~:text=</button>
+      <button id="sel-block-link" type="button">copy #block</button>
+      <button id="sel-ask-pi" type="button">ask pi</button>
+    </div>
+    <div class="peer-tags" id="peer-tags"></div>
+
+    <script>
+      if (!globalThis.process) {
+        globalThis.process = {
+          env: {},
+          platform: 'browser',
+          cwd: () => '/',
+          on() {},
+          off() {},
+          removeListener() {},
+          once() {},
+          nextTick: (fn) => Promise.resolve().then(fn),
+        };
+      }
+    </script>
+    <script type="module" src="/pi/app.js"></script>
+  </body>
+</html>

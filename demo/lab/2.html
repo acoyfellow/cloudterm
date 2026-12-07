@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-skin="dusk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab 2: 3D DOM Explode — cloudterm</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+      :root { --bg: #d9e1ef; --ink: #1e2544; --ink-soft: rgba(30,37,68,.72); --hairline: rgba(30,37,68,.16); --vessel: rgba(250,248,253,.74); --vessel-edge: rgba(255,255,255,.78); --accent: #b87654; --font: 'Google Sans Flex', sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace; }
+      html[data-skin='paper'] { --bg: #f4efe6; --ink: #1f1b16; --ink-soft: rgba(31,27,22,.74); --hairline: rgba(31,27,22,.16); --vessel: rgba(253,251,246,.88); --vessel-edge: rgba(255,255,255,.94); --accent: #c84b31; }
+      html[data-skin='dusk'] { --bg: #101426; --ink: #eef1fb; --ink-soft: rgba(238,241,251,.76); --hairline: rgba(238,241,251,.16); --vessel: rgba(14,18,34,.84); --vessel-edge: rgba(255,255,255,.16); --accent: #e29d63; }
+      html[data-skin='phosphor'] { --bg: #0b0e12; --ink: #e4ebf2; --ink-soft: rgba(228,235,242,.72); --hairline: rgba(228,235,242,.16); --vessel: rgba(11,14,18,.9); --vessel-edge: rgba(124,196,255,.18); --accent: #7cc4ff; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body { font-family: var(--font); color: var(--ink); background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 18px 26px 24px; gap: 14px; overflow: hidden; }
+      .backdrop-art { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: 0.42; z-index: 0; pointer-events: none; }
+      .sky-bar, .stage3d { position: relative; z-index: 1; }
+      .sky-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 560; font-size: 15.5px; }
+      .brand svg { width: 24px; height: 24px; }
+      .sky-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      .lab-nav { display: flex; gap: 6px; font-size: 12.5px; }
+      .lab-nav a { color: var(--ink-soft); text-decoration: none; padding: 4px 10px; border-radius: 99px; border: 1px solid transparent; }
+      .lab-nav a.active { color: var(--ink); border-color: var(--accent); background: rgba(255,255,255,.08); }
+      .skin-orbs { display: flex; gap: 7px; }
+      .skin-orb { width: 15px; height: 15px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.72); cursor: pointer; padding: 0; }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+
+      .stage3d { perspective: 1400px; display: grid; place-items: center; min-height: 0; cursor: grab; }
+      .stage3d:active { cursor: grabbing; }
+      .vessel3d {
+        position: relative;
+        width: min(1040px, 92vw);
+        height: min(640px, 78vh);
+        border-radius: 18px;
+        border: 1px solid var(--vessel-edge);
+        background: var(--vessel);
+        transform-style: preserve-3d;
+        transform: rotateX(var(--rx, 18deg)) rotateY(var(--ry, -26deg));
+        transition: transform 80ms linear;
+        box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35);
+      }
+      #term-host { position: absolute; inset: 18px 22px; transform-style: preserve-3d; }
+      #term-host .cloudterm,
+      #term-host .cloudterm-viewport,
+      #term-host .cloudterm-surface,
+      #term-host .cloudterm-lines {
+        transform-style: preserve-3d !important;
+        overflow: visible !important;
+        contain: none !important;
+      }
+      #term-host .cloudterm-viewport {
+        border: 1px dashed rgba(226, 157, 99, calc(var(--exp, 0.85) * 0.45));
+        border-radius: 10px;
+        transform: translateZ(calc(var(--exp, 0.85) * 28px));
+      }
+      #term-host .cloudterm-line {
+        transition: transform 180ms ease, background-color 180ms ease;
+        transform: translateZ(calc(var(--exp, 0.85) * var(--z, 46px)));
+        outline: 1px solid rgba(130, 170, 255, calc(var(--exp, 0.85) * 0.22));
+        border-radius: 3px;
+        background-color: rgba(16, 22, 42, calc(var(--exp, 0.85) * 0.25));
+      }
+      #term-host .cloudterm-cursor {
+        transform: translateZ(calc(var(--exp, 0.85) * 120px));
+        box-shadow: 0 0 18px var(--accent);
+      }
+      .controls {
+        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
+        display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-radius: 99px;
+        background: var(--vessel); border: 1px solid var(--vessel-edge); backdrop-filter: blur(18px);
+        font: 500 12px/1 var(--mono);
+      }
+      .controls button { background: transparent; border: 1px solid var(--hairline); color: var(--ink); font: inherit; padding: 5px 10px; border-radius: 99px; cursor: pointer; }
+      .controls button.active { border-color: var(--accent); color: var(--accent); }
+      .controls input[type=range] { width: 120px; accent-color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art"></div>
+    <cloudterm-nav skin="dusk">
+      <nav class="lab-nav">
+        <a href="/lab/1">1 peel</a>
+        <a href="/lab/2" class="active">2 explode</a>
+        <a href="/lab/3">3 engine</a>
+        <a href="/lab/4">4 editorial</a>
+        <a href="/lab/5">5 8M fluid</a>
+      </nav>
+    </cloudterm-nav>
+    <script src="/nav.js"></script>
+    <main class="stage3d" id="stage3d">
+      <div class="vessel3d" id="vessel3d">
+        <div id="term-host"></div>
+      </div>
+    </main>
+    <div class="controls">
+      <label>explode <input id="exp-range" type="range" min="0" max="100" value="85" /></label>
+      <button id="btn-flat" type="button">flat</button>
+      <button id="btn-3d" class="active" type="button">3d layers</button>
+      <button id="btn-shader" type="button">toggle shader</button>
+      <span style="opacity:.65">drag to orbit · type live</span>
+    </div>
+    <script type="module" src="/lab/2.js"></script>
+  </body>
+</html>

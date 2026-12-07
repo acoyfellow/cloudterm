@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-skin="dusk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab 5: 8M GPU Fluid + Air Pressure — cloudterm</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/cloudterm-favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+      :root { --bg: #0c1020; --ink: #eef1fb; --ink-soft: rgba(238,241,251,.74); --hairline: rgba(238,241,251,.14); --vessel: rgba(8,10,20,.92); --vessel-edge: rgba(255,255,255,.14); --accent: #e29d63; --font: 'Google Sans Flex', sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace; }
+      html[data-skin='horizon'] { --bg: #d9e1ef; --ink: #1e2544; --ink-soft: rgba(30,37,68,.72); --hairline: rgba(30,37,68,.14); --vessel: rgba(12,16,28,.92); --vessel-edge: rgba(255,255,255,.6); --accent: #b87654; }
+      html[data-skin='paper'] { --bg: #f4efe6; --ink: #1f1b16; --ink-soft: rgba(31,27,22,.74); --hairline: rgba(31,27,22,.14); --vessel: rgba(16,14,12,.94); --vessel-edge: rgba(255,255,255,.6); --accent: #c84b31; }
+      html[data-skin='phosphor'] { --bg: #070a0e; --ink: #e4ebf2; --ink-soft: rgba(228,235,242,.72); --hairline: rgba(228,235,242,.13); --vessel: rgba(6,8,12,.96); --vessel-edge: rgba(124,196,255,.18); --accent: #7cc4ff; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body { font-family: var(--font); color: var(--ink); background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 14px 22px 18px; gap: 12px; overflow: hidden; }
+      .backdrop-art { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: 0.35; z-index: 0; pointer-events: none; }
+      .sky-bar, .vessel { position: relative; z-index: 1; }
+      .sky-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 560; font-size: 15.5px; }
+      .brand svg { width: 24px; height: 24px; }
+      .sky-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .lab-nav { display: flex; gap: 6px; font-size: 12.5px; }
+      .lab-nav a { color: var(--ink-soft); text-decoration: none; padding: 4px 10px; border-radius: 99px; border: 1px solid transparent; }
+      .lab-nav a.active { color: var(--ink); border-color: var(--accent); background: rgba(255,255,255,.08); }
+      .skin-orbs { display: flex; gap: 7px; }
+      .skin-orb { width: 15px; height: 15px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.72); cursor: pointer; padding: 0; }
+      .skin-orb.active { transform: scale(1.18); box-shadow: 0 0 0 2px var(--accent); }
+      .vessel { position: relative; border-radius: 18px; border: 1px solid var(--vessel-edge); background: var(--vessel); overflow: hidden; min-height: 0; cursor: crosshair; }
+      #term-host { position: absolute; inset: 10px 14px; }
+      .hud-ctrl {
+        position: absolute; bottom: 12px; left: 14px; right: 14px; z-index: 6;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        pointer-events: none;
+      }
+      .hud-group { display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+      .hud-ctrl button {
+        font: 500 11.5px/1 var(--mono); padding: 6px 10px; border-radius: 99px;
+        border: 1px solid rgba(255,255,255,.18); background: rgba(8,10,18,.78); color: #eef1fb;
+        cursor: pointer; backdrop-filter: blur(10px);
+      }
+      .hud-ctrl button.active { border-color: var(--accent); color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div class="backdrop-art" id="backdrop-art"></div>
+    <cloudterm-nav skin="dusk">
+      <nav class="lab-nav">
+        <a href="/lab/1">1 peel</a>
+        <a href="/lab/2">2 explode</a>
+        <a href="/lab/3">3 engine</a>
+        <a href="/lab/4">4 editorial</a>
+        <a href="/lab/5" class="active">5 8M fluid</a>
+      </nav>
+    </cloudterm-nav>
+    <script src="/nav.js"></script>
+    <main class="vessel" id="vessel">
+      <div id="term-host"></div>
+      <div class="hud-ctrl">
+        <div class="hud-group">
+          <button data-count="1000000" type="button">1M</button>
+          <button data-count="2000000" type="button">2M</button>
+          <button data-count="4000000" type="button">4M</button>
+          <button data-count="8000000" class="active" type="button">8,000,000</button>
+        </div>
+        <div class="hud-group">
+          <button data-mode="0" class="active" type="button">fluid + pressure</button>
+          <button data-mode="1" type="button">air pressure ∇p</button>
+          <button data-mode="2" type="button">schlieren curl</button>
+          <button data-mode="3" type="button">thermal density</button>
+          <button id="btn-tunnel" class="active" type="button">wind tunnel: on</button>
+          <button id="btn-reset" type="button">reset</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/lab/5.js"></script>
+  </body>
+</html>

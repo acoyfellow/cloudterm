@@ -112,12 +112,12 @@ const isSkin = (v: string | null): v is SkinId =>
   v === 'horizon' || v === 'paper' || v === 'dusk' || v === 'phosphor';
 
 const params = new URLSearchParams(location.search);
-const stored = localStorage.getItem('cloudterm:skin');
+const ssrSkin = document.documentElement.dataset.skin ?? null;
 let activeSkin: SkinId = isSkin(params.get('skin'))
   ? (params.get('skin') as SkinId)
-  : isSkin(stored)
-    ? stored
-    : 'dusk';
+  : isSkin(ssrSkin)
+    ? ssrSkin
+    : 'horizon';
 
 const backdrop = document.getElementById('backdrop-art') as HTMLDivElement;
 const host = document.getElementById('tui-term') as HTMLDivElement;

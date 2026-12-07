@@ -214,47 +214,53 @@ onmessage = async (ev) => {
 };
 `;
 
-const container = document.getElementById('repl-term') as HTMLDivElement;
-const backdrop = document.getElementById('backdrop-art') as HTMLDivElement;
+export type ReplSkinId = SkinId;
 
-const urlSkin = new URLSearchParams(location.search).get('skin') as SkinId | null;
-const ssrSkin = document.documentElement.dataset.skin as SkinId | undefined;
-let currentSkin: SkinId = urlSkin && urlSkin in SKINS
-  ? urlSkin
-  : ssrSkin && ssrSkin in SKINS
-    ? ssrSkin
-    : 'horizon';
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-let term!: Terminal;
-let worker!: Worker;
-let workerUrl = '';
-let evalSeq = 0;
-let pendingEval: { id: number; resolve: (exitCode: number) => void } | null = null;
-let pendingComplete: { id: number; resolve: (items: string[]) => void } | null = null;
-
-let buffer = '';
-let cursor = 0;
-let renderedLines = 0;
-let history: string[] = [];
-let historyIdx = -1;
-let draft = '';
-let busy = false;
-let turnCount = 0;
-
-function writeStr(s: string): void {
-  term.write(encoder.encode(s));
+export interface ReplHandle {
+  term: Terminal;
+  setSkin(skin: SkinId): void;
+  focus(): void;
+  dispose(): void;
 }
 
-function osc133(code: string): void {
-  writeStr(`\x1b]133;${code}\x07`);
-}
+export async function mountRepl(
+  container: HTMLElement,
+  initialSkin: SkinId,
+  onResize?: (cols: number, rows: number) => void,
+): Promise<ReplHandle> {
+  let currentSkin: SkinId = initialSkin;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
 
-function promptPrefix(lineIndex: number): string {
-  return lineIndex === 0 ? '\x1b[1;36m>\x1b[0m ' : '\x1b[90m·\x1b[0m ';
-}
+  let term!: Terminal;
+  let worker!: Worker;
+  let workerUrl = '';
+  let evalSeq = 0;
+  let pendingEval: { id: number; resolve: (exitCode: number) => void } | null = null;
+  let pendingComplete: { id: number; resolve: (items: string[]) => void } | null = null;
+
+  let buffer = '';
+  let cursor = 0;
+  let renderedLines = 0;
+  let history: string[] = [];
+  let historyIdx = -1;
+  let draft = '';
+  let busy = false;
+  let turnCount = 0;
+  let disposed = false;
+
+  function writeStr(s: string): void {
+    if (disposed) return;
+    term.write(encoder.encode(s));
+  }
+
+  function osc133(code: string): void {
+    writeStr(`\x1b]133;${code}\x07`);
+  }
+
+  function promptPrefix(lineIndex: number): string {
+    return lineIndex === 0 ? '\x1b[1;36m>\x1b[0m ' : '\x1b[90m·\x1b[0m ';
+  }
 
 function spawnWorker(): void {
   if (worker) worker.terminate();
@@ -657,52 +663,60 @@ function handleInputChunk(text: string): void {
   }
 }
 
-function applySkin(skin: SkinId): void {
-  currentSkin = skin;
-  document.documentElement.setAttribute('data-skin', skin);
-  backdrop.style.backgroundImage = `url(${SKINS[skin].art})`;
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-skin-btn]')) {
-    btn.classList.toggle('active', btn.dataset.skinBtn === skin);
+  function applySkin(skin: SkinId): void {
+    currentSkin = skin;
+    term?.setTheme(SKINS[skin].theme);
   }
-  term?.setTheme(SKINS[skin].theme);
-}
 
-for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-skin-btn]')) {
-  btn.addEventListener('click', () => {
-    const id = btn.dataset.skinBtn as SkinId | undefined;
-    if (id && id in SKINS) applySkin(id);
+  term = await mount(container, {
+    theme: {
+      fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontSize: 13.5,
+      lineHeight: 1.5,
+      cursorStyle: 'bar',
+      ...SKINS[currentSkin].theme,
+    },
+    onData(bytes) {
+      handleInputChunk(decoder.decode(bytes, { stream: true }));
+    },
+    onResize(cols, rows) {
+      onResize?.(cols, rows);
+    },
   });
+
+  onResize?.(term.cols, term.rows);
+  spawnWorker();
+  writeStr('\x1b[>1u');
+  printBanner();
+  startPrompt();
+  term.focus();
+
+  (window as unknown as Record<string, unknown>).__cloudtermRepl = {
+    term,
+    get turns() {
+      return turnCount;
+    },
+    async evalLine(src: string) {
+      buffer = src;
+      cursor = src.length;
+      renderInput();
+      await submitBuffer();
+    },
+  };
+
+  return {
+    term,
+    setSkin(skin: SkinId) {
+      applySkin(skin);
+    },
+    focus() {
+      term.focus();
+    },
+    dispose() {
+      disposed = true;
+      worker?.terminate();
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
+      term.destroy();
+    },
+  };
 }
-
-term = await mount(container, {
-  theme: {
-    fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
-    fontSize: 13.5,
-    lineHeight: 1.5,
-    cursorStyle: 'bar',
-    ...SKINS[currentSkin].theme,
-  },
-  onData(bytes) {
-    handleInputChunk(decoder.decode(bytes, { stream: true }));
-  },
-});
-
-applySkin(currentSkin);
-spawnWorker();
-writeStr('\x1b[>1u');
-printBanner();
-startPrompt();
-term.focus();
-
-(window as unknown as Record<string, unknown>).__cloudtermRepl = {
-  term,
-  get turns() {
-    return turnCount;
-  },
-  async evalLine(src: string) {
-    buffer = src;
-    cursor = src.length;
-    renderInput();
-    await submitBuffer();
-  },
-};

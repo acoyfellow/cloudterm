@@ -19,7 +19,7 @@
     <meta property="og:title" content="Docs — cloudterm" />
     <meta
       property="og:description"
-      content="Pure JS/DOM web terminal (~19.5 KB gz, 0 WASM). Quick start, Theme & setTheme() live skinning, VT conformance, and agent AX."
+      content="Pure JS/DOM web terminal (23.5 KB gz, 0 WASM). Quick start, Theme & setTheme() live skinning, VT conformance, and agent AX."
     />
     <meta property="og:url" content="https://cloudterm.customer0.dev/docs" />
     <meta property="og:image" content="https://cloudterm.customer0.dev/og.png" />
@@ -44,9 +44,9 @@
         --font: "Google Sans Flex", system-ui, -apple-system, sans-serif;
         --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         --ink: #1e2544;
-        --ink-soft: #4e5980;
-        --ink-muted: #7680a6;
-        --accent: #b87654;
+        --ink-soft: #3a4468;
+        --ink-muted: #4b557a;
+        --accent: #683317;
         --sky-bg:
           radial-gradient(120% 72% at 50% 32%, rgba(246, 214, 224, 0.50) 0%, rgba(246, 214, 224, 0) 64%),
           linear-gradient(180deg, #9cb4e2 0%, #b5c9e8 22%, #dbe4f2 52%, #f1e2e0 78%, #d2dae9 100%);
@@ -120,11 +120,14 @@
       }
 
       * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
+      html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 
       body {
         margin: 0;
         min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
         background: var(--sky-bg);
         background-attachment: fixed;
         color: var(--ink);
@@ -132,6 +135,14 @@
         -webkit-font-smoothing: antialiased;
         padding: 16px 26px 56px;
         transition: background 320ms ease, color 220ms ease;
+      }
+
+      cloudterm-nav {
+        display: block;
+        min-height: 36px;
+        width: 100%;
+        max-width: 1228px;
+        margin: 0 auto;
       }
 
       .backdrop-art {
@@ -202,11 +213,10 @@
       .sky-links a { color: var(--ink-soft); text-decoration: none; }
       .sky-links a:hover, .sky-links a.here { color: var(--ink); font-weight: 500; }
 
-      cloudterm-nav { margin-bottom: 12px; }
-
       .vessel {
         position: relative;
         z-index: 2;
+        width: 100%;
         max-width: 1228px;
         margin: 0 auto;
         border-radius: var(--vessel-radius);
@@ -240,18 +250,20 @@
 
       .rail nav a {
         display: flex;
-        align-items: baseline;
+        align-items: center;
+        min-height: 28px;
         gap: 9px;
-        padding: 6px 10px;
+        padding: 4px 10px;
         border-radius: 9px;
         text-decoration: none;
         font-size: 13px;
-        color: var(--ink-soft);
-        transition: background 140ms ease, color 140ms ease;
+        color: var(--ink);
+        opacity: 0.84;
+        transition: background 140ms ease, opacity 140ms ease;
       }
 
-      .rail nav a:hover { background: var(--hairline); color: var(--ink); }
-      .rail nav a span { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+      .rail nav a:hover { background: var(--hairline); opacity: 1; }
+      .rail nav a span { font-family: var(--mono); font-size: 11px; color: var(--ink); opacity: 0.72; }
 
       .rail-meta {
         padding-top: 16px;
@@ -261,11 +273,18 @@
         color: var(--ink-muted);
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
       }
 
-      .rail-meta a { color: var(--ink-soft); text-decoration: none; }
-      .rail-meta a:hover { color: var(--ink); text-decoration: underline; }
+      .rail-meta a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 26px;
+        color: var(--ink);
+        opacity: 0.84;
+        text-decoration: none;
+      }
+      .rail-meta a:hover { opacity: 1; text-decoration: underline; }
 
       main { padding: 38px 44px 64px; min-width: 0; }
 
@@ -331,16 +350,17 @@
         top: 10px;
         right: 10px;
         appearance: none;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(255, 255, 255, 0.08);
-        color: #ebe6f4;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: #1e2544;
+        color: #f6f8fd;
         font: 500 11px/1 var(--mono);
-        padding: 5px 9px;
+        min-height: 26px;
+        padding: 6px 10px;
         border-radius: 7px;
         cursor: pointer;
       }
 
-      .copy-btn:hover { background: rgba(255, 255, 255, 0.16); }
+      .copy-btn:hover { background: #2d365e; }
 
       table {
         width: 100%;
@@ -389,7 +409,7 @@
       li { margin-bottom: 6px; }
 
       @media (max-width: 860px) {
-        body { padding: 12px 12px 44px; overflow-x: hidden; }
+        body { padding: 12px 12px 44px; gap: 10px; overflow-x: hidden; }
         .sky-bar { flex-wrap: wrap; row-gap: 8px; }
         .sky-right { flex-wrap: wrap; gap: 10px; max-width: 100%; }
         .sky-links { flex-wrap: wrap; gap: 10px; }
@@ -429,8 +449,8 @@
             <span>Package: cloudterm@0.0.19</span>
             <span>Size: 23.5 KB gz · 0 WASM</span>
             <a href="/llms.txt">Read llms.txt →</a>
-            <a href="/repl">Open JS REPL →</a>
-            <a href="/tui">Open TUI studio →</a>
+            <a href="/?mode=repl">Open JS REPL →</a>
+            <a href="/?mode=tui">Open TUI studio →</a>
             <a href="/">Open live demo →</a>
           </div>
         </div>
@@ -446,13 +466,13 @@
             (<code>@chenglou/pretext</code>).
           </p>
 
-          <h3>Install</h3>
+          <h2>Install</h2>
           <div class="code-wrap">
             <button class="copy-btn" data-copy>copy</button>
             <pre><code>npm install cloudterm</code></pre>
           </div>
 
-          <h3>Mount into a sized host</h3>
+          <h2>Mount into a sized host</h2>
           <p>
             Give the host element an explicit size and import <code>cloudterm/style.css</code>.
             <code>onData</code> receives encoded <code>Uint8Array</code> input bytes to forward to

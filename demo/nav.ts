@@ -1,14 +1,19 @@
 const NAV_ITEMS = [
-  { href: '/', label: 'demo', match: (p: string) => p === '/' || p === '/index.html' },
-  { href: '/repl', label: 'repl', match: (p: string) => p === '/repl' || p.startsWith('/repl/') },
-  { href: '/tui', label: 'tui', match: (p: string) => p === '/tui' || p.startsWith('/tui/') },
+  { href: '/', label: 'demo', match: (p: string) => p === '/' || p === '/index.html' || p.startsWith('/lab') },
   { href: '/docs', label: 'docs', match: (p: string) => p === '/docs' || p.startsWith('/docs/') },
 ];
 
 const GITHUB_URL = ['https:', '', 'github.com', 'acoyfellow', 'cloudterm'].join('/');
 const SKINS = ['horizon', 'paper', 'dusk', 'phosphor'] as const;
 
+const GITHUB_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">`
+  + `<path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.52.1.72-.23.72-.5 0-.25-.01-1.08-.01-1.96-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.54-1.17-1.54-.95-.65.07-.64.07-.64 1.06.07 1.61 1.09 1.61 1.09.94 1.61 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.08 1.08-2.82-.11-.26-.47-1.34.1-2.79 0 0 .88-.28 2.89 1.08a10.1 10.1 0 0 1 5.26 0c2-1.36 2.88-1.08 2.88-1.08.58 1.45.21 2.53.11 2.79.67.74 1.08 1.67 1.08 2.82 0 4.03-2.46 4.92-4.8 5.18.38.33.71.97.71 1.95 0 1.41-.01 2.55-.01 2.9 0 .28.19.61.72.5A10.5 10.5 0 0 0 22.5 12C22.5 6.2 17.8 1.5 12 1.5Z" />`
+  + `</svg>`;
+
 const NAV_CSS = `
+html {
+  scrollbar-gutter: stable;
+}
 cloudterm-nav {
   display: block;
   width: 100%;
@@ -27,14 +32,12 @@ cloudterm-nav .ct-nav {
   min-height: 36px;
   padding: 0;
   margin: 0;
-  flex-wrap: wrap;
 }
 cloudterm-nav .ct-nav-left,
 cloudterm-nav .ct-nav-right {
   display: flex;
   align-items: center;
   gap: 16px;
-  flex-wrap: wrap;
   min-width: 0;
 }
 cloudterm-nav .ct-brand-group {
@@ -71,6 +74,9 @@ cloudterm-nav .ct-brand-mark {
   flex: none;
 }
 cloudterm-nav .ct-brand-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   text-decoration: none;
   color: var(--ink, #1e2544);
   font-weight: 560;
@@ -81,28 +87,48 @@ cloudterm-nav .ct-brand-link {
 cloudterm-nav .ct-links {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   font-size: 13px;
   line-height: 1.2;
 }
 cloudterm-nav .ct-links a {
-  color: var(--ink-soft, rgba(30, 37, 68, 0.72));
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 3px;
+  color: var(--ink, #1e2544);
+  opacity: 0.78;
   text-decoration: none;
-  transition: color 140ms ease;
+  transition: opacity 140ms ease;
   white-space: nowrap;
 }
-cloudterm-nav .ct-links a:hover {
-  color: var(--ink, #1e2544);
+cloudterm-nav .ct-links a:hover,
+cloudterm-nav .ct-links a.active {
+  opacity: 1;
 }
 cloudterm-nav .ct-links a.active {
-  color: var(--ink, #1e2544);
   font-weight: 560;
+}
+cloudterm-nav .ct-gh-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--ink-soft, rgba(30, 37, 68, 0.72));
+  text-decoration: none;
+  transition: color 140ms ease, transform 140ms ease;
+  flex: none;
+}
+cloudterm-nav .ct-gh-link:hover {
+  color: var(--ink, #1e2544);
+  transform: scale(1.06);
 }
 cloudterm-nav .ct-extras {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 cloudterm-nav .ct-extras:empty {
   display: none;
@@ -117,7 +143,7 @@ body,
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 360ms;
+  animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -127,15 +153,12 @@ body,
   }
 }
 @media (max-width: 640px) {
-  cloudterm-nav .ct-nav {
-    gap: 8px 12px;
-  }
   cloudterm-nav .ct-nav-left,
   cloudterm-nav .ct-nav-right {
-    gap: 10px;
+    gap: 12px;
   }
   cloudterm-nav .ct-links {
-    gap: 10px;
+    gap: 12px;
     font-size: 12.5px;
   }
 }
@@ -207,12 +230,6 @@ class CloudtermNav extends HTMLElement {
       }
       links.append(a);
     }
-    const gh = document.createElement('a');
-    gh.href = GITHUB_URL;
-    gh.target = '_blank';
-    gh.rel = 'noreferrer';
-    gh.textContent = 'github';
-    links.append(gh);
 
     left.append(brandGroup, links);
 
@@ -226,6 +243,16 @@ class CloudtermNav extends HTMLElement {
       extrasWrap.append(node);
     }
     if (extrasWrap.childNodes.length > 0) right.append(extrasWrap);
+
+    const gh = document.createElement('a');
+    gh.className = 'ct-gh-link';
+    gh.href = GITHUB_URL;
+    gh.target = '_blank';
+    gh.rel = 'noreferrer';
+    gh.title = 'GitHub';
+    gh.setAttribute('aria-label', 'GitHub repository');
+    gh.innerHTML = GITHUB_SVG;
+    right.append(gh);
 
     const proxyWrap = document.createElement('div');
     proxyWrap.className = 'ct-skin-proxy';
@@ -273,4 +300,10 @@ class CloudtermNav extends HTMLElement {
 
 if (!customElements.get('cloudterm-nav')) {
   customElements.define('cloudterm-nav', CloudtermNav);
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }, { once: true });
 }

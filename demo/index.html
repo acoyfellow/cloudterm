@@ -6,7 +6,7 @@
     <title>cloudterm — a liquid DOM terminal</title>
     <meta
       name="description"
-      content="Pure JS/DOM web terminal (~19 KB gz, 0 WASM). Real DOM text, live liquid skins, proportional or monospace fonts, 18/18 VT conformance, 11/11 agent innerText."
+      content="Pure JS/DOM web terminal (23.5 KB gz, 0 WASM). Real DOM text, live skins, proportional or monospace fonts, 8M-particle WebGPU fluid, interactive TUI, and JS REPL."
     />
     <meta name="theme-color" content="#b5c9e8" />
     <link rel="canonical" href="https://cloudterm.customer0.dev/" />
@@ -19,7 +19,7 @@
     <meta property="og:title" content="cloudterm — a liquid DOM terminal" />
     <meta
       property="og:description"
-      content="A terminal that doesn't have to feel like a terminal. ~19 KB gz, 0 WASM, real DOM text, live skins, 18/18 VT conformance."
+      content="A pure JS/DOM web terminal (23.5 KB gz, 0 WASM): selectable DOM text, live skins, 8M-particle WebGPU compute fluid, interactive TUI, and JS REPL."
     />
     <meta property="og:url" content="https://cloudterm.customer0.dev/" />
     <meta property="og:image" content="https://cloudterm.customer0.dev/og.png" />
@@ -35,7 +35,7 @@
     <meta name="twitter:title" content="cloudterm — a liquid DOM terminal" />
     <meta
       name="twitter:description"
-      content="~19 KB gz pure JS/DOM terminal. Real text, live skins, proportional or monospace fonts, 0 WASM."
+      content="23.5 KB gz pure JS/DOM web terminal. Selectable DOM text, live skins, proportional or monospace fonts, 0 WASM."
     />
     <meta name="twitter:image" content="https://cloudterm.customer0.dev/og.png" />
     <meta
@@ -298,13 +298,22 @@
 
       .sky-right a:hover { color: var(--ink); }
 
+      html { scrollbar-gutter: stable; }
+      cloudterm-nav {
+        display: block;
+        min-height: 36px;
+        width: 100%;
+        max-width: 1228px;
+        margin: 0 auto;
+      }
+
       .vessel {
         position: relative;
         z-index: 2;
         flex: 1;
         min-height: 0;
         width: 100%;
-        max-width: 1320px;
+        max-width: 1228px;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
@@ -338,28 +347,36 @@
 
       .vlink {
         appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 28px;
+        min-height: 28px;
         border: 0;
         background: transparent;
-        color: var(--ink-soft);
+        color: var(--ink);
+        opacity: 0.72;
         font: 460 12.5px/1 var(--font);
-        padding: 5px 0;
+        padding: 0 4px;
         cursor: pointer;
         position: relative;
-        transition: color 140ms ease;
+        transition: opacity 140ms ease;
       }
 
-      .vlink:hover { color: var(--ink); }
-      .vlink.active { color: var(--ink); font-weight: 560; }
+      .vlink:hover, .vlink.active { opacity: 1; }
+      .vlink.active { font-weight: 560; }
 
       .vlink.active::after {
         content: "";
         position: absolute;
-        left: 0;
-        right: 0;
-        bottom: -2px;
+        left: 4px;
+        right: 4px;
+        bottom: 0;
         height: 1.5px;
         border-radius: 99px;
         background: var(--accent);
+        transform-origin: left center;
+        transform: scaleX(var(--act-progress, 1));
       }
 
       .vsep {
@@ -371,7 +388,58 @@
       .vessel-tools {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
+        margin-left: auto;
+      }
+
+      .dom-icon-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink-soft);
+        cursor: pointer;
+        transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+      }
+
+      .dom-icon-btn:hover {
+        color: var(--ink);
+        background: var(--hairline);
+      }
+
+      .dom-icon-btn.active {
+        color: var(--accent);
+        background: var(--hairline);
+        border-color: var(--hairline);
+      }
+
+      .drop-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        place-items: center;
+        background: rgba(10, 14, 28, 0.56);
+        backdrop-filter: blur(8px);
+        pointer-events: none;
+      }
+
+      .drop-overlay.open {
+        display: grid;
+      }
+
+      .drop-ring {
+        padding: 24px 36px;
+        border-radius: 16px;
+        border: 1.5px dashed var(--accent);
+        color: #fff;
+        font: 500 13px/1.4 var(--mono);
       }
 
       .find-box {
@@ -576,24 +644,29 @@
 
     <main class="vessel">
       <div class="vessel-head">
-        <div class="vessel-actions">
-          <button class="vlink" id="write-colors">palette</button>
-          <button class="vlink" id="write-256">256</button>
-          <button class="vlink" id="write-burst">10k</button>
-          <button class="vlink" id="write-tui">tui</button>
-          <button class="vlink" id="clear">clear</button>
-          <span class="vsep" aria-hidden="true"></span>
-          <button class="vlink" id="toggle-xray" aria-pressed="false">dom</button>
+        <div class="vessel-actions" role="tablist" aria-label="Showreel chapters">
+          <button class="vlink active" data-act="fluid" type="button" role="tab" aria-selected="true">01 fluid</button>
+          <button class="vlink" data-act="3d" type="button" role="tab" aria-selected="false">02 3d</button>
+          <button class="vlink" data-act="dom" type="button" role="tab" aria-selected="false">03 dom</button>
+          <button class="vlink" data-act="tui" type="button" role="tab" aria-selected="false">04 tui</button>
+          <button class="vlink" data-act="repl" type="button" role="tab" aria-selected="false">05 repl</button>
         </div>
 
         <div class="vessel-tools">
-          <div class="find-box">
-            <input id="search-input" type="search" placeholder="find" aria-label="Search terminal output" />
-            <button class="find-step" id="search-prev" title="Previous match">↑</button>
-            <button class="find-step" id="search-next" title="Next match">↓</button>
-            <span class="find-count" id="search-status"></span>
-          </div>
           <span class="live-stat" id="size">— × —</span>
+          <button class="dom-icon-btn" id="toggle-pause" type="button" aria-pressed="false" title="Pause loop" aria-label="Pause loop">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+              <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+            </svg>
+          </button>
+          <button class="dom-icon-btn" id="toggle-xray" type="button" aria-pressed="false" title="Inspect live DOM" aria-label="Inspect live DOM">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="8 7 3 12 8 17"></polyline>
+              <polyline points="16 7 21 12 16 17"></polyline>
+              <line x1="14" y1="4" x2="10" y2="20"></line>
+            </svg>
+          </button>
         </div>
       </div>
 

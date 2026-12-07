@@ -1,5 +1,5 @@
 import type { TerminalInput, TerminalOutput } from 'tui';
-import { mount, type Theme } from '../../src/index.ts';
+import { mount, type Terminal, type Theme } from '../../src/index.ts';
 import { MediaSampler } from './media.ts';
 import { parseObj, parseStl } from './mesh3d.ts';
 import { DARK_SCENE_SKIN, LIGHT_SCENE_SKIN, startSceneApp } from './scene-app.ts';
@@ -108,159 +108,182 @@ const SKINS: Record<SkinId, { art: string; dark: boolean; theme: Partial<Theme> 
   },
 };
 
-const isSkin = (v: string | null): v is SkinId =>
-  v === 'horizon' || v === 'paper' || v === 'dusk' || v === 'phosphor';
-
-const params = new URLSearchParams(location.search);
-const ssrSkin = document.documentElement.dataset.skin ?? null;
-let activeSkin: SkinId = isSkin(params.get('skin'))
-  ? (params.get('skin') as SkinId)
-  : isSkin(ssrSkin)
-    ? ssrSkin
-    : 'horizon';
-
-const backdrop = document.getElementById('backdrop-art') as HTMLDivElement;
-const host = document.getElementById('tui-term') as HTMLDivElement;
-const dropOverlay = document.getElementById('drop-overlay') as HTMLDivElement;
-const fileInput = document.getElementById('mesh-file') as HTMLInputElement;
-const uploadBtn = document.getElementById('upload-btn') as HTMLButtonElement;
-const camBtn = document.getElementById('cam-btn') as HTMLButtonElement;
-const orbBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-skin-btn]')];
-
-function applySkinChrome(id: SkinId): void {
-  activeSkin = id;
-  document.documentElement.dataset.skin = id;
-  backdrop.style.backgroundImage = `url('${SKINS[id].art}')`;
-  localStorage.setItem('cloudterm:skin', id);
-  for (const b of orbBtns) b.classList.toggle('active', b.dataset.skinBtn === id);
+export interface TuiControls {
+  dropOverlay: HTMLDivElement;
+  fileInput: HTMLInputElement;
+  uploadBtn: HTMLButtonElement;
+  camBtn: HTMLButtonElement;
 }
 
-applySkinChrome(activeSkin);
+export interface TuiHandle {
+  term: Terminal;
+  setSkin(skin: SkinId): void;
+  focus(): void;
+  dispose(): void;
+}
 
-const dataListeners = new Set<(chunk: Uint8Array) => void>();
-const resizeListeners = new Set<() => void>();
-let curCols = 80;
-let curRows = 24;
-let cachedSpans = 0;
+export async function mountTui(
+  host: HTMLElement,
+  controls: TuiControls,
+  initialSkin: SkinId,
+  onResize?: (cols: number, rows: number) => void,
+): Promise<TuiHandle> {
+  const { dropOverlay, fileInput, uploadBtn, camBtn } = controls;
+  let activeSkin: SkinId = initialSkin;
 
-const term = await mount(host, {
-  theme: SKINS[activeSkin].theme,
-  onData(bytes) {
-    for (const fn of dataListeners) fn(bytes);
-  },
-  onResize(cols, rows) {
-    curCols = cols;
-    curRows = rows;
-    for (const fn of resizeListeners) fn();
-  },
-});
+  const dataListeners = new Set<(chunk: Uint8Array) => void>();
+  const resizeListeners = new Set<() => void>();
+  let curCols = 80;
+  let curRows = 24;
+  let cachedSpans = 0;
 
-curCols = term.cols;
-curRows = term.rows;
-
-const tuiInput: TerminalInput = {
-  isTTY: true,
-  setRawMode() {},
-  on(_ev, fn) { dataListeners.add(fn); },
-  off(_ev, fn) { dataListeners.delete(fn); },
-  removeListener(_ev, fn) { dataListeners.delete(fn); },
-  write(bytes) { term.write(bytes); },
-  resume() {},
-  pause() {},
-};
-
-const tuiOutput: TerminalOutput = {
-  isTTY: true,
-  get columns() { return curCols; },
-  get rows() { return curRows; },
-  write(bytes) { term.write(bytes); },
-  on(_ev, fn) { resizeListeners.add(fn); },
-  off(_ev, fn) { resizeListeners.delete(fn); },
-  removeListener(_ev, fn) { resizeListeners.delete(fn); },
-};
-
-const media = new MediaSampler();
-
-const toggleCam = () => {
-  if (media.active && media.mirror) {
-    media.stop();
-    camBtn.classList.remove('active');
-    return;
-  }
-  void media.startWebcam().then((ok) => {
-    camBtn.classList.toggle('active', ok);
-    if (ok) scene.setScene('earth');
-    term.focus();
+  const term = await mount(host, {
+    theme: SKINS[activeSkin].theme,
+    onData(bytes) {
+      for (const fn of dataListeners) fn(bytes);
+    },
+    onResize(cols, rows) {
+      curCols = cols;
+      curRows = rows;
+      onResize?.(cols, rows);
+      for (const fn of resizeListeners) fn();
+    },
   });
-};
 
-const scene = startSceneApp({
-  input: tuiInput,
-  output: tuiOutput,
-  skin: SKINS[activeSkin].dark ? DARK_SCENE_SKIN : LIGHT_SCENE_SKIN,
-  media,
-  getSpanCount: () => cachedSpans,
-  onToggleCam: toggleCam,
-});
+  curCols = term.cols;
+  curRows = term.rows;
+  onResize?.(curCols, curRows);
 
-setInterval(() => {
-  cachedSpans = host.querySelectorAll('.cloudterm-line span').length;
-}, 500);
+  const tuiInput: TerminalInput = {
+    isTTY: true,
+    setRawMode() {},
+    on(_ev, fn) { dataListeners.add(fn); },
+    off(_ev, fn) { dataListeners.delete(fn); },
+    removeListener(_ev, fn) { dataListeners.delete(fn); },
+    write(bytes) { term.write(bytes); },
+    resume() {},
+    pause() {},
+  };
 
-async function handleFile(file: File): Promise<void> {
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith('.stl')) {
-    media.stop();
-    camBtn.classList.remove('active');
-    scene.loadMesh(parseStl(await file.arrayBuffer(), file.name));
-  } else if (lower.endsWith('.obj')) {
-    media.stop();
-    camBtn.classList.remove('active');
-    scene.loadMesh(parseObj(await file.text(), file.name));
-  } else if (file.type.startsWith('video/') || file.type.startsWith('image/')) {
-    const ok = await media.loadFile(file);
-    camBtn.classList.remove('active');
-    if (ok) scene.setScene('earth');
-  }
-  term.focus();
-}
+  const tuiOutput: TerminalOutput = {
+    isTTY: true,
+    get columns() { return curCols; },
+    get rows() { return curRows; },
+    write(bytes) { term.write(bytes); },
+    on(_ev, fn) { resizeListeners.add(fn); },
+    off(_ev, fn) { resizeListeners.delete(fn); },
+    removeListener(_ev, fn) { resizeListeners.delete(fn); },
+  };
 
-uploadBtn.onclick = () => fileInput.click();
-camBtn.onclick = toggleCam;
-fileInput.onchange = () => {
-  const f = fileInput.files?.[0];
-  if (f) void handleFile(f);
-  fileInput.value = '';
-};
+  const media = new MediaSampler();
 
-let dragDepth = 0;
-window.addEventListener('dragenter', (e) => {
-  e.preventDefault();
-  dragDepth++;
-  dropOverlay.classList.add('open');
-});
-window.addEventListener('dragover', (e) => {
-  e.preventDefault();
-});
-window.addEventListener('dragleave', () => {
-  dragDepth = Math.max(0, dragDepth - 1);
-  if (dragDepth === 0) dropOverlay.classList.remove('open');
-});
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dragDepth = 0;
-  dropOverlay.classList.remove('open');
-  const f = e.dataTransfer?.files?.[0];
-  if (f) void handleFile(f);
-});
+  const toggleCam = () => {
+    if (media.active && media.mirror) {
+      media.stop();
+      camBtn.classList.remove('active');
+      return;
+    }
+    void media.startWebcam().then((ok) => {
+      camBtn.classList.toggle('active', ok);
+      if (ok) scene.setScene('earth');
+      term.focus();
+    });
+  };
 
-for (const b of orbBtns) {
-  b.onclick = () => {
-    const id = b.dataset.skinBtn ?? null;
-    if (!isSkin(id)) return;
-    applySkinChrome(id);
-    term.setTheme(SKINS[id].theme);
-    scene.setSkin(SKINS[id].dark ? DARK_SCENE_SKIN : LIGHT_SCENE_SKIN);
+  const scene = startSceneApp({
+    input: tuiInput,
+    output: tuiOutput,
+    skin: SKINS[activeSkin].dark ? DARK_SCENE_SKIN : LIGHT_SCENE_SKIN,
+    media,
+    getSpanCount: () => cachedSpans,
+    onToggleCam: toggleCam,
+  });
+
+  const spanTimer = setInterval(() => {
+    cachedSpans = host.querySelectorAll('.cloudterm-line span').length;
+  }, 500);
+
+  async function handleFile(file: File): Promise<void> {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.stl')) {
+      media.stop();
+      camBtn.classList.remove('active');
+      scene.loadMesh(parseStl(await file.arrayBuffer(), file.name));
+    } else if (lower.endsWith('.obj')) {
+      media.stop();
+      camBtn.classList.remove('active');
+      scene.loadMesh(parseObj(await file.text(), file.name));
+    } else if (file.type.startsWith('video/') || file.type.startsWith('image/')) {
+      const ok = await media.loadFile(file);
+      camBtn.classList.remove('active');
+      if (ok) scene.setScene('earth');
+    }
     term.focus();
+  }
+
+  const onUploadClick = () => fileInput.click();
+  const onFileChange = () => {
+    const f = fileInput.files?.[0];
+    if (f) void handleFile(f);
+    fileInput.value = '';
+  };
+
+  uploadBtn.addEventListener('click', onUploadClick);
+  camBtn.addEventListener('click', toggleCam);
+  fileInput.addEventListener('change', onFileChange);
+
+  let dragDepth = 0;
+  const onDragEnter = (e: DragEvent) => {
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add('open');
+  };
+  const onDragOver = (e: DragEvent) => {
+    e.preventDefault();
+  };
+  const onDragLeave = () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove('open');
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove('open');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) void handleFile(f);
+  };
+
+  window.addEventListener('dragenter', onDragEnter);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('dragleave', onDragLeave);
+  window.addEventListener('drop', onDrop);
+
+  term.focus();
+
+  return {
+    term,
+    setSkin(id: SkinId) {
+      activeSkin = id;
+      term.setTheme(SKINS[id].theme);
+      scene.setSkin(SKINS[id].dark ? DARK_SCENE_SKIN : LIGHT_SCENE_SKIN);
+    },
+    focus() {
+      term.focus();
+    },
+    dispose() {
+      clearInterval(spanTimer);
+      media.stop();
+      camBtn.classList.remove('active');
+      dropOverlay.classList.remove('open');
+      uploadBtn.removeEventListener('click', onUploadClick);
+      camBtn.removeEventListener('click', toggleCam);
+      fileInput.removeEventListener('change', onFileChange);
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+      scene.app.stop();
+      term.destroy();
+    },
   };
 }

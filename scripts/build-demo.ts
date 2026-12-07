@@ -24,20 +24,6 @@ if (!builtNav.success) {
   process.exit(1);
 }
 
-const built = await Bun.build({
-  entrypoints: [join(root, 'demo/main.ts')],
-  outdir: out,
-  minify: true,
-  target: 'browser',
-  naming: 'app.js',
-});
-if (!built.success) {
-  for (const log of built.logs) console.error(log);
-  process.exit(1);
-}
-
-const tuiOut = join(out, 'tui');
-mkdirSync(tuiOut, { recursive: true });
 const fsShimPlugin = {
   name: 'browser-node-fs-shim',
   setup(build: {
@@ -51,30 +37,21 @@ const fsShimPlugin = {
     }));
   },
 };
-const builtTui = await Bun.build({
-  entrypoints: [join(root, 'demo/tui/main.ts')],
-  outdir: tuiOut,
+
+const built = await Bun.build({
+  entrypoints: [join(root, 'demo/main.ts')],
+  outdir: out,
   minify: true,
+  splitting: true,
   target: 'browser',
-  naming: 'app.js',
+  naming: {
+    entry: 'app.js',
+    chunk: 'chunks/[name]-[hash].js',
+  },
   plugins: [fsShimPlugin],
 });
-if (!builtTui.success) {
-  for (const log of builtTui.logs) console.error(log);
-  process.exit(1);
-}
-
-const replOut = join(out, 'repl');
-mkdirSync(replOut, { recursive: true });
-const builtRepl = await Bun.build({
-  entrypoints: [join(root, 'demo/repl/main.ts')],
-  outdir: replOut,
-  minify: true,
-  target: 'browser',
-  naming: 'app.js',
-});
-if (!builtRepl.success) {
-  for (const log of builtRepl.logs) console.error(log);
+if (!built.success) {
+  for (const log of built.logs) console.error(log);
   process.exit(1);
 }
 
@@ -85,21 +62,11 @@ const html = readFileSync(join(root, 'demo/index.html'), 'utf8')
   .replaceAll('src="./', 'src="/');
 writeFileSync(join(out, 'index.html'), html);
 
-const tuiHtml = readFileSync(join(root, 'demo/tui/index.html'), 'utf8')
-  .replace('<script type="module" src="./main.ts"></script>', '<script type="module" src="/tui/app.js"></script>')
-  .replaceAll('href="../', 'href="/')
-  .replaceAll('src="../', 'src="/');
-writeFileSync(join(tuiOut, 'index.html'), tuiHtml);
-const replHtml = readFileSync(join(root, 'demo/repl/index.html'), 'utf8')
-  .replace('<script type="module" src="./main.ts"></script>', '<script type="module" src="/repl/app.js"></script>')
-  .replaceAll('href="../', 'href="/')
-  .replaceAll('src="../', 'src="/');
-writeFileSync(join(replOut, 'index.html'), replHtml);
 cpSync(join(demoDir, 'brand'), join(out, 'brand'), { recursive: true });
 if (existsSync(join(demoDir, 'docs'))) {
   cpSync(join(demoDir, 'docs'), join(out, 'docs'), { recursive: true });
 }
-for (const asset of ['og.png', 'site.webmanifest', 'robots.txt', 'sitemap.xml']) {
+for (const asset of ['og.png', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '404.html', 'sw.js']) {
   const src = join(demoDir, asset);
   if (existsSync(src)) copyFileSync(src, join(out, asset));
 }

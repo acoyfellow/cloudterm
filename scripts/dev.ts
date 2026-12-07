@@ -15,12 +15,13 @@ function resolveSkin(req: Request): string {
   return m ? m[1]! : 'horizon';
 }
 
-function ssrHtml(html: string, req: Request): Response {
+function ssrHtml(html: string, req: Request, status = 200): Response {
   const skin = resolveSkin(req);
   const patched = html
     .replace(new RegExp('<html([^>]*?)data-skin="[^"]*"', 'i'), `<html$1data-skin="${skin}"`)
     .replace(new RegExp('<cloudterm-nav([^>]*?)skin="[^"]*"', 'i'), `<cloudterm-nav$1skin="${skin}"`);
   return new Response(patched, {
+    status,
     headers: { 'content-type': 'text/html; charset=utf-8', vary: 'Cookie' },
   });
 }
@@ -52,7 +53,14 @@ Bun.serve({
   port,
   development: { hmr: true },
   async fetch(req) {
-    const pathname = new URL(req.url).pathname;
+    const reqUrl = new URL(req.url);
+    const pathname = reqUrl.pathname;
+    if (pathname === '/repl' || pathname === '/repl/') {
+      return Response.redirect(new URL('/?mode=repl', reqUrl).toString(), 302);
+    }
+    if (pathname === '/tui' || pathname === '/tui/') {
+      return Response.redirect(new URL('/?mode=tui', reqUrl).toString(), 302);
+    }
     if (pathname === '/' || pathname === '/index.html') {
       const html = readFileSync(join(pub, 'index.html'), 'utf8')
         .replace('<script type="module" src="./nav.ts"></script>', '<script src="/nav.js"></script>')
@@ -65,6 +73,7 @@ Bun.serve({
       const built = await Bun.build({
         entrypoints: [join(pub, 'main.ts')],
         target: 'browser',
+        plugins: [fsShimPlugin],
       });
       if (!built.success) {
         return new Response(built.logs.map((l) => String(l)).join('\n'), { status: 500 });
@@ -78,43 +87,6 @@ Bun.serve({
         entrypoints: [join(pub, 'nav.ts')],
         target: 'browser',
         format: 'iife',
-      });
-      if (!built.success) {
-        return new Response(built.logs.map((l) => String(l)).join('\n'), { status: 500 });
-      }
-      return new Response(await built.outputs[0]!.text(), {
-        headers: { 'content-type': 'application/javascript; charset=utf-8' },
-      });
-    }
-    if (pathname === '/tui' || pathname === '/tui/') {
-      const html = readFileSync(join(pub, 'tui/index.html'), 'utf8')
-        .replaceAll('href="../', 'href="/')
-        .replaceAll('src="../', 'src="/');
-      return ssrHtml(html, req);
-    }
-    if (pathname === '/tui/app.js') {
-      const built = await Bun.build({
-        entrypoints: [join(pub, 'tui/main.ts')],
-        target: 'browser',
-        plugins: [fsShimPlugin],
-      });
-      if (!built.success) {
-        return new Response(built.logs.map((l) => String(l)).join('\n'), { status: 500 });
-      }
-      return new Response(await built.outputs[0]!.text(), {
-        headers: { 'content-type': 'application/javascript; charset=utf-8' },
-      });
-    }
-    if (pathname === '/repl' || pathname === '/repl/') {
-      const html = readFileSync(join(pub, 'repl/index.html'), 'utf8')
-        .replaceAll('href="../', 'href="/')
-        .replaceAll('src="../', 'src="/');
-      return ssrHtml(html, req);
-    }
-    if (pathname === '/repl/app.js') {
-      const built = await Bun.build({
-        entrypoints: [join(pub, 'repl/main.ts')],
-        target: 'browser',
       });
       if (!built.success) {
         return new Response(built.logs.map((l) => String(l)).join('\n'), { status: 500 });
@@ -155,6 +127,11 @@ Bun.serve({
     }
     const pubHit = servePublic(pathname);
     if (pubHit) return pubHit;
+    const accept = req.headers.get('accept') || '';
+    if (accept.includes('text/html') || !pathname.includes('.')) {
+      const notFoundHtml = readFileSync(join(pub, '404.html'), 'utf8');
+      return ssrHtml(notFoundHtml, req, 404);
+    }
     return new Response('Not found', { status: 404 });
   },
 });

@@ -21,7 +21,25 @@ function applySsrSkin(html: string, skin: string): string {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const assetRes = await env.ASSETS.fetch(request);
+    const url = new URL(request.url);
+    if (url.pathname === '/repl' || url.pathname === '/repl/') {
+      return Response.redirect(new URL('/?mode=repl', url).toString(), 302);
+    }
+    if (url.pathname === '/tui' || url.pathname === '/tui/') {
+      return Response.redirect(new URL('/?mode=tui', url).toString(), 302);
+    }
+    let assetRes = await env.ASSETS.fetch(request);
+    let status = assetRes.status;
+    if (status === 404) {
+      const accept = request.headers.get('accept') || '';
+      if (accept.includes('text/html') || !url.pathname.includes('.')) {
+        const nf = await env.ASSETS.fetch(new Request(new URL('/404.html', url), { method: 'GET' }));
+        if (nf.ok) {
+          assetRes = nf;
+          status = 404;
+        }
+      }
+    }
     const ct = assetRes.headers.get('content-type') || '';
     if (ct.includes('text/html')) {
       const skin = resolveRequestSkin(request);
@@ -29,7 +47,7 @@ export default {
       const headers = new Headers(assetRes.headers);
       headers.append('vary', 'Cookie');
       headers.delete('content-length');
-      return new Response(html, { status: assetRes.status, headers });
+      return new Response(html, { status, headers });
     }
     return assetRes;
   },

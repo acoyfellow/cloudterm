@@ -1,14 +1,25 @@
 import { defineConfig } from 'tsdown';
 
-export default defineConfig({
-  entry: ['src/index.ts'],
-  format: ['esm'],
+const shared = {
+  format: ['esm'] as const,
   target: 'es2022',
-  platform: 'browser',
+  platform: 'browser' as const,
   dts: true,
-  clean: true,
   minify: true,
   sourcemap: false,
   external: ['@chenglou/pretext'],
-  copy: [{ from: 'src/style.css', to: 'dist/' }],
-});
+};
+
+export default defineConfig([
+  {
+    ...shared,
+    entry: ['src/index.ts'],
+    clean: true,
+    copy: [{ from: 'src/style.css', to: 'dist/' }],
+  },
+  {
+    ...shared,
+    entry: ['src/timetravel.ts', 'src/webmcp.ts'],
+    clean: false,
+  },
+]);

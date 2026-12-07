@@ -46,3 +46,22 @@ describe('searchGrid', () => {
     expect(terminal.search('old')).toEqual([]);
   });
 });
+
+describe('search covers the whole scrollback', () => {
+  test('finds the first of 10,000 lines after it scrolled off screen', () => {
+    const terminal = createHeadless(80, 24);
+    const lines = Array.from({ length: 10_000 }, (_, i) => `line ${i}${i === 0 ? ' needle-first' : ''}${i === 9_999 ? ' needle-last' : ''}`);
+    terminal.feedString(lines.join('\r\n'));
+    expect(terminal.grid.scrollback.length).toBeGreaterThan(9_900);
+    expect(terminal.search('needle-first')).toEqual([{ line: 0, col: 7, length: 12 }]);
+    expect(terminal.search('needle-last')).toEqual([{ line: 9_999, col: 10, length: 11 }]);
+  });
+
+  test('reports trimmed lines as gone once scrollback exceeds maxScrollback', () => {
+    const terminal = createHeadless(80, 24, { maxScrollback: 100 });
+    const lines = Array.from({ length: 1_000 }, (_, i) => `row ${i}${i === 0 ? ' needle-first' : ''}`);
+    terminal.feedString(lines.join('\r\n'));
+    expect(terminal.search('needle-first')).toEqual([]);
+    expect(terminal.search('row 999')).toHaveLength(1);
+  });
+});

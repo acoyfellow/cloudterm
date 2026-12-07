@@ -455,14 +455,10 @@ function sampleCpuFluid(u: number, v: number, t: number, mx: number, my: number,
   const jet = Math.exp(-((v - 0.5 - Math.sin(u * 9 - t * 3.5) * 0.16) ** 2) * 28);
   const stir = Math.exp(-(((u - mx) * 2) ** 2 + (v - my) ** 2) * 32) * (md ? 0.9 : 0.2);
   const d = Math.max(0, Math.min(1, 0.28 + 0.38 * vortex + 0.48 * jet + stir));
-  const r = 14 + d * 234;
-  const g = 42 + Math.sin(d * 2.6) * 145 + d * 55;
-  const b = 92 + (1 - d) * 148 + d * 24;
-  return packRgb(r, g, b);
+  return packRgb(14 + d * 234, 42 + Math.sin(d * 2.6) * 145 + d * 55, 92 + (1 - d) * 148 + d * 24);
 }
 
-function sample3dSdf(u: number, v: number, t: number, mx: number, my: number): number {
-  const aspect = 1.9;
+function sample3dSdf(u: number, v: number, t: number, mx: number, my: number, aspect: number): number {
   const px = (u - 0.5) * 2.0 * aspect;
   const py = (v - 0.5) * 2.0;
   const yaw = t * 0.85 + (mx - 0.5) * 2.4;
@@ -514,10 +510,11 @@ function sample3dSdf(u: number, v: number, t: number, mx: number, my: number): n
       const rim = Math.pow(1 - Math.max(0, nnz), 2.4);
       const spec = Math.pow(Math.max(0, nnx * 0.35 + nny * -0.42 + nnz * 0.84), 14);
       const hue = 0.5 + 0.5 * Math.sin(t + hx * 2.2 + hy * 2.6);
-      const r = 34 + diff * (120 + hue * 118) + rim * 226 + spec * 255;
-      const g = 52 + diff * (145 + (1 - hue) * 80) + rim * 157 + spec * 255;
-      const b = 104 + diff * (195 - hue * 70) + rim * 99 + spec * 240;
-      return packRgb(r, g, b);
+      return packRgb(
+        34 + diff * (120 + hue * 118) + rim * 226 + spec * 255,
+        52 + diff * (145 + (1 - hue) * 80) + rim * 157 + spec * 255,
+        104 + diff * (195 - hue * 70) + rim * 99 + spec * 240,
+      );
     }
     dist += d;
     if (dist > 4.8) break;
@@ -544,15 +541,47 @@ onmessage = async (ev) => {
 `;
 
 const DEMO_REPL_SCRIPTS = [
-  'Array.from({ length: 6 }, (_, i) => 2 ** (i + 4))',
-  '({ renderer: "pure DOM", wasmBytes: 0, canvasElements: 0 })',
-  '["fluid", "3d", "dom", "tui", "repl"].map(s => s.toUpperCase()).join(" → ")',
+  'Array.from({ length: 8 }, (_, i) => 2 ** (i + 3))',
+  '({ pkg: "cloudterm@0.0.19", gzipKB: 23.5, wasm: 0, canvas: 0 })',
+  '["fluid", "3d", "dom", "tui", "repl"].map((s, i) => `0${i + 1}:${s}`).join(" · ")',
 ];
 
 const SPARK = '▁▂▃▄▅▆▇█';
+const ANSI_RE = new RegExp('\\x1b\\[[0-9;?]*[ -/]*[@-~]|\\x1b\\]8;;[^\\x07]*\\x07', 'g');
+
+function visLen(s: string): number {
+  return s.replace(ANSI_RE, '').length;
+}
+
+function fitCell(s: string, width: number): string {
+  const v = visLen(s);
+  if (v === width) return s;
+  if (v < width) return s + ' '.repeat(width - v);
+  const plain = s.replace(ANSI_RE, '');
+  return plain.slice(0, Math.max(0, width - 1)) + (width > 1 ? '…' : '');
+}
 
 function padRight(s: string, n: number): string {
   return s.length >= n ? s.slice(0, n) : s + ' '.repeat(n - s.length);
+}
+
+function barMeter(ratio: number, width: number, fillAnsi: string, emptyAnsi: string): string {
+  const w = Math.max(4, width);
+  const n = Math.max(0, Math.min(w, Math.round(ratio * w)));
+  return `${fillAnsi}${'█'.repeat(n)}${emptyAnsi}${'░'.repeat(w - n)}\x1b[0m`;
+}
+
+function spectrumStrip(width: number, t: number): string {
+  let s = '';
+  const w = Math.max(8, width);
+  for (let i = 0; i < w; i++) {
+    const p = (i / w) * Math.PI * 2 + t * 1.4;
+    const r = Math.round(128 + 115 * Math.sin(p));
+    const g = Math.round(128 + 115 * Math.sin(p + 2.09));
+    const b = Math.round(128 + 115 * Math.sin(p + 4.18));
+    s += `\x1b[38;2;${r};${g};${b}m▀`;
+  }
+  return s + '\x1b[0m';
 }
 
 export async function mountShowreel(
@@ -580,7 +609,14 @@ export async function mountShowreel(
   let mouseDy = 0;
 
   let userReplInput = '';
-  const userReplHistory: { cmd: string; out: string; ok: boolean; ms: number }[] = [];
+  const userReplHistory: { cmd: string; out: string; ok: boolean; ms: number }[] = [
+    {
+      cmd: '({ engine: "@chenglou/pretext", vt: "18/18", ax: "11/11" })',
+      out: '{"engine":"@chenglou/pretext","vt":"18/18","ax":"11/11"}',
+      ok: true,
+      ms: 0.12,
+    },
+  ];
   let replScriptStep = 0;
   let replTypedChars = 0;
   let replLastEvalStep = -1;
@@ -617,7 +653,7 @@ export async function mountShowreel(
     theme: {
       fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
       fontSize: 13,
-      lineHeight: 1.32,
+      lineHeight: 1.05,
       cursorStyle: 'bar',
       ...SKIN_THEMES[skin].theme,
     },
@@ -639,7 +675,7 @@ export async function mountShowreel(
           if (cmd) {
             void evalInWorker(cmd).then((res) => {
               userReplHistory.push({ cmd, ...res });
-              if (userReplHistory.length > 6) userReplHistory.shift();
+              if (userReplHistory.length > 10) userReplHistory.shift();
             });
           }
         } else if (ch === '\x7f' || ch === '\b') {
@@ -685,8 +721,8 @@ export async function mountShowreel(
 
   let gpu: GpuFluidEngine | null = null;
   let lastGpuPixels: Uint32Array | null = null;
-  const gpuOutW = Math.max(64, Math.min(160, term.cols));
-  const gpuOutH = Math.max(32, Math.min(96, (term.rows - 1) * 2));
+  const gpuOutW = Math.max(80, Math.min(180, term.cols));
+  const gpuOutH = Math.max(40, Math.min(108, (term.rows - 1) * 2));
   void initGpuFluid(gpuOutW, gpuOutH).then((eng) => {
     if (disposed) { eng?.destroy(); return; }
     gpu = eng;
@@ -721,18 +757,19 @@ export async function mountShowreel(
     const fontFamily = isDomAct
       ? "'Google Sans Flex', -apple-system, BlinkMacSystemFont, sans-serif"
       : "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
-    const lineHeight = isPixelAct ? 1.05 : 1.32;
+    const lineHeight = isPixelAct ? 1.05 : 1.28;
     const styleKey = `${fontFamily}|${lineHeight}`;
     if (host.dataset.actStyle !== styleKey) {
       host.dataset.actStyle = styleKey;
       term.setTheme({ fontFamily, lineHeight });
+      term.fit();
       host.querySelector('.cloudterm-viewport')?.scrollTo(0, 0);
     }
     if (isDomAct) {
       const wave = Math.sin(elapsed * 0.0014);
-      const ry = (wave * 7.5).toFixed(2);
-      const rx = (3.5 + Math.cos(elapsed * 0.0011) * 2.2).toFixed(2);
-      host.style.transform = `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg) scale(0.985)`;
+      const ry = (wave * 6.5).toFixed(2);
+      const rx = (3.0 + Math.cos(elapsed * 0.0011) * 1.8).toFixed(2);
+      host.style.transform = `perspective(1300px) rotateX(${rx}deg) rotateY(${ry}deg) scale(0.99)`;
       host.style.transition = 'transform 160ms ease-out';
     } else if (host.style.transform) {
       host.style.transform = '';
@@ -743,11 +780,17 @@ export async function mountShowreel(
   function renderPixelAct(act: ActId, cols: number, rows: number, t: number, morphT: number, prevAct: ActId): string {
     const simRows = Math.max(10, rows - 1);
     const outH = simRows * 2;
+    const aspect = Math.max(0.85, Math.min(2.2, (cols / Math.max(1, outH)) * 1.15));
     const out: string[] = ['\x1b[?2026h\x1b[?25l\x1b[?7l\x1b[1;1H'];
     const pLabel = gpu ? `${gpu.particleCount.toLocaleString()} WebGPU particles` : 'Navier-Stokes fluid';
+    const narrow = cols < 68;
     const hud = act === 'fluid'
-      ? `\x1b[1;38;2;226;157;99m01 · ${pLabel}\x1b[0m \x1b[90m· drag to stir · 0 <canvas> · pure HTML DOM\x1b[0m\x1b[K`
-      : `\x1b[1;38;2;130;170;255m02 · live 3D SDF raymarch\x1b[0m \x1b[90m· torus ↔ orb morph · move mouse to orbit · 0 <canvas>\x1b[0m\x1b[K`;
+      ? (narrow
+        ? `\x1b[1;38;2;226;157;99m01 · ${pLabel}\x1b[0m \x1b[90m· 0 <canvas>\x1b[0m\x1b[K`
+        : `\x1b[1;38;2;226;157;99m01 · ${pLabel}\x1b[0m \x1b[90m· drag to stir · 256×128 pressure · 0 <canvas> · pure HTML DOM\x1b[0m\x1b[K`)
+      : (narrow
+        ? `\x1b[1;38;2;130;170;255m02 · 3D SDF raymarch\x1b[0m \x1b[90m· 0 <canvas>\x1b[0m\x1b[K`
+        : `\x1b[1;38;2;130;170;255m02 · live 3D SDF raymarch\x1b[0m \x1b[90m· torus ↔ orb morph · move pointer to orbit · 0 <canvas>\x1b[0m\x1b[K`);
     out.push(hud);
 
     const sampleFor = (which: ActId, u: number, v: number): number => {
@@ -759,7 +802,7 @@ export async function mountShowreel(
         }
         return sampleCpuFluid(u, v, t, mouseX, mouseY, mouseDown);
       }
-      if (which === '3d') return sample3dSdf(u, v, t, mouseX, mouseY);
+      if (which === '3d') return sample3dSdf(u, v, t, mouseX, mouseY, aspect);
       const [br, bg, bb] = SKIN_THEMES[skin].bgRgb;
       return packRgb(br, bg, bb);
     };
@@ -796,33 +839,56 @@ export async function mountShowreel(
     const teal = dark ? '\x1b[38;2;124;212;176m' : '\x1b[38;2;46;117;98m';
     const blue = dark ? '\x1b[38;2;130;170;255m' : '\x1b[38;2;53;92;156m';
 
-    const scanCol = Math.floor(((Math.sin(t * 1.6) * 0.5 + 0.5)) * Math.min(cols, 58));
-    const lines: string[] = [
-      `${hi}03 · real HTML DOM + proportional typography\x1b[0m ${dim}· @chenglou/pretext · Cmd+F & native select work\x1b[0m`,
-      '',
-      `  ${ink}This terminal is not a <canvas>.\x1b[0m`,
-      `  ${dim}Every cell is live selectable DOM text tilted in CSS 3D right now.\x1b[0m`,
-      '',
-      `  ${teal}✓\x1b[0m  Proportional Google Sans Flex layout measured via ${blue}@chenglou/pretext\x1b[0m`,
-      `  ${teal}✓\x1b[0m  Real clickable OSC 8 links → \x1b]8;;https://termlab.coey.dev/\x07${blue}\x1b[4mtermlab.coey.dev\x1b[24m\x1b[0m\x1b]8;;\x07 · \x1b]8;;/docs\x07${blue}\x1b[4m/docs\x1b[24m\x1b[0m\x1b]8;;\x07`,
-      `  ${teal}✓\x1b[0m  Zero WASM · ${hi}23.5 KB gzip\x1b[0m · 18/18 VT conformance · 11/11 agent innerText`,
-      `  ${teal}✓\x1b[0m  Click ${ink}</>\x1b[0m top-right to watch the live HTML nodes update in real time`,
-      '',
-      `  ${dim}┌─ live DOM highlight sweep ────────────────────────────────────────┐\x1b[0m`,
-      `  ${dim}│\x1b[0m ${' '.repeat(Math.max(0, scanCol))}${hi}◆ select · copy · inspect · style with CSS\x1b[0m`,
-      `  ${dim}└───────────────────────────────────────────────────────────────────┘\x1b[0m`,
-      '',
-      `  ${dim}DOM nodes mounted: \x1b[0m${ink}${host.querySelectorAll('.cloudterm-line').length} line divs\x1b[0m   ${dim}Canvas elements: \x1b[0m${teal}0\x1b[0m`,
+    const w = Math.max(28, cols);
+    const rule = '─'.repeat(Math.max(12, w - 4));
+    const innerW = Math.max(16, w - 6);
+    const scanPos = Math.floor((Math.sin(t * 1.6) * 0.5 + 0.5) * Math.max(4, innerW - 36));
+    const domLines = host.querySelectorAll('.cloudterm-line').length;
+    const domSpans = host.querySelectorAll('.cloudterm-line span').length;
+
+    const rowsBuf: string[] = [];
+    rowsBuf.push(`${hi}03 · real HTML DOM + proportional typography\x1b[0m ${dim}· @chenglou/pretext · native Cmd+F & selection\x1b[0m`);
+    rowsBuf.push(`${dim}${rule}\x1b[0m`);
+    rowsBuf.push('');
+    rowsBuf.push(`  ${ink}This terminal is not a <canvas>.\x1b[0m`);
+    rowsBuf.push(`  ${dim}Every line is live selectable HTML tilted in CSS 3D right now — zero bitmap rasterizer.\x1b[0m`);
+    rowsBuf.push('');
+    rowsBuf.push(`  ${teal}✓\x1b[0m  Proportional Google Sans Flex layout measured live via ${blue}@chenglou/pretext\x1b[0m`);
+    rowsBuf.push(`  ${teal}✓\x1b[0m  Real clickable OSC 8 anchors → \x1b]8;;https://termlab.coey.dev/\x07${blue}\x1b[4mtermlab.coey.dev\x1b[24m\x1b[0m\x1b]8;;\x07  ·  \x1b]8;;/docs\x07${blue}\x1b[4m/docs\x1b[24m\x1b[0m\x1b]8;;\x07`);
+    rowsBuf.push(`  ${teal}✓\x1b[0m  Zero WASM  ·  ${hi}23.5 KB gzip\x1b[0m  ·  18/18 VT conformance  ·  11/11 agent innerText`);
+    rowsBuf.push(`  ${teal}✓\x1b[0m  Cookie-SSR theme (${hi}${skin}\x1b[0m)  ·  Click ${ink}</>\x1b[0m top-right to inspect live HTML nodes`);
+    rowsBuf.push('');
+    rowsBuf.push(`  ${dim}┌─ live selection & highlight sweep ${'─'.repeat(Math.max(2, innerW - 35))}┐\x1b[0m`);
+    rowsBuf.push(`  ${dim}│\x1b[0m ${' '.repeat(Math.max(0, scanPos))}${hi}◆ select · copy · inspect · style with CSS\x1b[0m`);
+    rowsBuf.push(`  ${dim}└${'─'.repeat(Math.max(4, innerW))}┘\x1b[0m`);
+    rowsBuf.push('');
+    rowsBuf.push(`  ${dim}Live DOM snapshot (${domLines} .cloudterm-line divs · ${domSpans} styled spans · 0 <canvas>):\x1b[0m`);
+
+    const previewNodes = [
+      `<div class="cloudterm-viewport" role="log" aria-live="polite">`,
+      `  <div class="cloudterm-line" data-line="0"><span style="color:var(--accent)">03 · real HTML DOM</span></div>`,
+      `  <div class="cloudterm-line" data-line="7"><a href="https://termlab.coey.dev/" rel="noreferrer">termlab.coey.dev</a></div>`,
+      `  <div class="cloudterm-line" data-line="12"><span>style="transform: perspective(1300px) rotateY(...)"</span></div>`,
+      `</div>`,
     ];
+    for (const p of previewNodes) {
+      rowsBuf.push(`  ${blue}${p.slice(0, Math.max(20, w - 4))}\x1b[0m`);
+    }
+
+    while (rowsBuf.length < rows - 2) {
+      if (rowsBuf.length === rows - 4) {
+        rowsBuf.push(`  ${spectrumStrip(Math.max(12, w - 6), t)}`);
+      } else {
+        rowsBuf.push('');
+      }
+    }
+    rowsBuf[rows - 2] = `${dim}${rule}\x1b[0m`;
+    rowsBuf[rows - 1] = `${dim}  viewport ${cols}×${rows}  ·  nodes ${domLines}  ·  canvas 0  ·  space pause  ·  1-5 jump\x1b[0m`;
 
     const out: string[] = ['\x1b[?2026h\x1b[?25l\x1b[?7l'];
     const revealRows = Math.ceil(rows * Math.min(1, morphT * 1.35));
     for (let r = 0; r < rows; r++) {
-      if (r < revealRows) {
-        out.push(`\x1b[${r + 1};1H${lines[r] ?? ''}\x1b[0m\x1b[K`);
-      } else {
-        out.push(`\x1b[${r + 1};1H\x1b[K`);
-      }
+      out.push(`\x1b[${r + 1};1H${r < revealRows ? (rowsBuf[r] ?? '') : ''}\x1b[0m\x1b[K`);
     }
     out.push('\x1b[?2026l');
     return out.join('');
@@ -834,50 +900,133 @@ export async function mountShowreel(
     const ink = dark ? '\x1b[1;38;2;238;241;251m' : '\x1b[1;38;2;30;37;68m';
     const teal = dark ? '\x1b[38;2;124;212;176m' : '\x1b[38;2;46;117;98m';
     const blue = dark ? '\x1b[38;2;130;170;255m' : '\x1b[38;2;53;92;156m';
+    const plum = dark ? '\x1b[38;2;199;146;234m' : '\x1b[38;2;122;75;136m';
     const dim = '\x1b[90m';
 
-    const innerW = Math.max(36, Math.min(cols - 4, 84));
-    const sparkW = Math.max(16, Math.min(44, innerW - 26));
-    let sparkA = '';
-    let sparkB = '';
-    for (let i = 0; i < sparkW; i++) {
-      const a = 0.5 + 0.48 * Math.sin(t * 4.2 + i * 0.34) * Math.cos(i * 0.12 - t * 1.4);
-      const b = 0.5 + 0.45 * Math.cos(t * 3.1 - i * 0.28 + Math.sin(i * 0.2));
-      sparkA += SPARK[Math.max(0, Math.min(7, Math.floor(a * 7.99)))];
-      sparkB += SPARK[Math.max(0, Math.min(7, Math.floor(b * 7.99)))];
-    }
-    const barFill = Math.round((0.68 + 0.24 * Math.sin(t * 2.1)) * 22);
-    const bar = '█'.repeat(barFill) + '░'.repeat(22 - barFill);
-    const hz = (59.4 + 0.5 * Math.sin(t * 3)).toFixed(1);
-    const ms = (1.8 + 0.4 * Math.cos(t * 2.4)).toFixed(1);
-    const topRule = '─'.repeat(Math.max(10, innerW - 2));
+    const hz = (59.5 + 0.4 * Math.sin(t * 3.1)).toFixed(1);
+    const ms = (1.6 + 0.35 * Math.cos(t * 2.3)).toFixed(1);
+    const hitPct = (98.2 + 0.8 * Math.sin(t * 1.5)).toFixed(1);
 
-    const lines: string[] = [
-      `${hi}04 · 60fps pure-DOM TUI & telemetry\x1b[0m ${dim}· VT100 · SGR truecolor · OSC 133 · 0 <canvas>\x1b[0m`,
-      '',
-      ` ${dim}┌${topRule}┐\x1b[0m`,
-      ` ${dim}│\x1b[0m ${ink}cloudterm@0.0.19\x1b[0m   ${teal}● ${hz} fps\x1b[0m   ${dim}frame\x1b[0m ${blue}${ms} ms\x1b[0m   ${dim}gzip\x1b[0m ${hi}23.5 KB\x1b[0m`,
-      ` ${dim}├${topRule}┤\x1b[0m`,
-      ` ${dim}│\x1b[0m ${dim}DOM throughput \x1b[0m ${teal}${sparkA}\x1b[0m`,
-      ` ${dim}│\x1b[0m ${dim}VT parser rate \x1b[0m ${blue}${sparkB}\x1b[0m`,
-      ` ${dim}│\x1b[0m ${dim}Cell pool hit  \x1b[0m ${hi}${bar}\x1b[0m ${ink}98.4%\x1b[0m`,
-      ` ${dim}├${topRule}┤\x1b[0m`,
-      ` ${dim}│\x1b[0m ${ink}termlab benchmark (13 web terminals)\x1b[0m`,
-      ` ${dim}│\x1b[0m   ${padRight('scroll-10k', 18)} ${teal}1.66 ms\x1b[0m   ${dim}#1 of 13\x1b[0m`,
-      ` ${dim}│\x1b[0m   ${padRight('halfblock-60hz', 18)} ${teal}63.4 ms\x1b[0m   ${dim}#1 of 13\x1b[0m`,
-      ` ${dim}│\x1b[0m   ${padRight('conformance', 18)} ${teal}18 / 18\x1b[0m   ${dim}tmux capture-pane verified\x1b[0m`,
-      ` ${dim}│\x1b[0m   ${padRight('agent innerText', 18)} ${teal}11 / 11\x1b[0m   ${dim}zero accessibility wrapper\x1b[0m`,
-      ` ${dim}└${topRule}┘\x1b[0m`,
-    ];
+    const makeSpark = (w: number, phase: number, freq: number): string => {
+      let s = '';
+      for (let i = 0; i < Math.max(6, w); i++) {
+        const v = 0.5 + 0.46 * Math.sin(t * freq + i * 0.31 + phase) * Math.cos(i * 0.11 - t * 1.3);
+        s += SPARK[Math.max(0, Math.min(7, Math.floor(v * 7.99)))];
+      }
+      return s;
+    };
+
+    const rowsBuf: string[] = [];
+    const wide = cols >= 92;
+
+    if (wide) {
+      const boxW = cols;
+      const leftInner = Math.floor((boxW - 3) * 0.56);
+      const rightInner = boxW - 3 - leftInner;
+      const barW = Math.max(10, leftInner - 26);
+
+      rowsBuf.push(`${dim}┌${'─'.repeat(boxW - 2)}┐\x1b[0m`);
+      const hdrLeft = ` ${hi}04 · cloudterm@0.0.19\x1b[0m  ${teal}● ${hz} fps\x1b[0m  ${dim}frame\x1b[0m ${blue}${ms} ms\x1b[0m  ${dim}gzip\x1b[0m ${hi}23.5 KB\x1b[0m  ${dim}0 WASM · 0 <canvas>\x1b[0m`;
+      const hdrRight = `${dim}${cols}×${rows} \x1b[0m`;
+      const hdrGap = Math.max(1, (boxW - 2) - visLen(hdrLeft) - visLen(hdrRight));
+      rowsBuf.push(`${dim}│\x1b[0m${hdrLeft}${' '.repeat(hdrGap)}${hdrRight}${dim}│\x1b[0m`);
+      rowsBuf.push(`${dim}├${'─'.repeat(leftInner)}┬${'─'.repeat(rightInner)}┤\x1b[0m`);
+
+      const leftRows: string[] = [
+        ` ${ink}LIVE RENDER PIPELINE\x1b[0m`,
+        ` ${dim}DOM throughput \x1b[0m ${teal}${makeSpark(leftInner - 18, 0.0, 4.4)}\x1b[0m`,
+        ` ${dim}VT parser rate \x1b[0m ${blue}${makeSpark(leftInner - 18, 1.7, 3.2)}\x1b[0m`,
+        ` ${dim}SGR truecolor  \x1b[0m ${plum}${makeSpark(leftInner - 18, 3.1, 3.8)}\x1b[0m`,
+        ` ${dim}Row pool reuse \x1b[0m ${barMeter(0.98, barW, hi, dim)} ${ink}${hitPct}%\x1b[0m`,
+        ` ${dim}Frame budget   \x1b[0m ${barMeter(0.14 + 0.06 * Math.sin(t * 2), barW, teal, dim)} ${teal}${ms}ms/16.6\x1b[0m`,
+        `${dim}${'─'.repeat(leftInner)}\x1b[0m`,
+        ` ${ink}TERMLAB BENCHMARK (13 WEB TERMINALS)\x1b[0m`,
+        ` ${padRight('scroll-10k', 16)} ${barMeter(0.96, Math.max(8, leftInner - 38), teal, dim)} ${teal}1.66 ms\x1b[0m ${dim}#1/13\x1b[0m`,
+        ` ${padRight('halfblock-60hz', 16)} ${barMeter(0.92, Math.max(8, leftInner - 38), teal, dim)} ${teal}63.4 ms\x1b[0m ${dim}#1/13\x1b[0m`,
+        ` ${padRight('shader-60hz', 16)} ${barMeter(0.84, Math.max(8, leftInner - 38), blue, dim)} ${blue}349 ms\x1b[0m  ${dim}#1 DOM\x1b[0m`,
+        ` ${padRight('conformance', 16)} ${barMeter(1.0, Math.max(8, leftInner - 38), hi, dim)} ${hi}18 / 18\x1b[0m ${dim}tmux\x1b[0m`,
+        ` ${padRight('agent innerText', 16)} ${barMeter(1.0, Math.max(8, leftInner - 38), hi, dim)} ${hi}11 / 11\x1b[0m ${dim}native\x1b[0m`,
+        `${dim}${'─'.repeat(leftInner)}\x1b[0m`,
+        ` ${ink}24-BIT SGR HALF-BLOCK SPECTRUM\x1b[0m`,
+        ` ${spectrumStrip(leftInner - 2, t)}`,
+        ` ${spectrumStrip(leftInner - 2, t + 1.2)}`,
+      ];
+
+      const bodyH = Math.max(8, rows - 6);
+      while (leftRows.length < bodyH) {
+        const idx = leftRows.length;
+        const load = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.2 + idx * 0.7));
+        leftRows.push(` ${dim}lane-${String(idx - 16).padStart(2, '0')} \x1b[0m ${barMeter(load, Math.max(8, leftInner - 18), blue, dim)} ${dim}${Math.round(load * 100)}%\x1b[0m`);
+      }
+
+      const rightRows: string[] = [
+        ` ${ink}OSC 133 SEMANTIC STREAM\x1b[0m`,
+        `${dim}${'─'.repeat(rightInner)}\x1b[0m`,
+      ];
+      const events = [
+        ['OSC 133;A', 'prompt start', teal],
+        ['CSI ?2026h', 'sync frame begin', blue],
+        ['SGR 38;2', 'truecolor span pooled', hi],
+        ['OSC 133;D;0', 'block exit=0 · 1.4ms', teal],
+        ['CSI ?1u', 'kitty keyboard active', plum],
+        ['PRETEXT', 'monospace O(1) fast path', blue],
+        ['POOL', '0 allocations · 0 gc pause', teal],
+        ['DOM', '0 <canvas> · selectable text', hi],
+      ];
+      const tickOff = Math.floor(t * 3.5);
+      for (let i = 0; i < bodyH - 2; i++) {
+        const ev = events[(i + tickOff) % events.length]!;
+        const seq = String(tickOff + i + 1040).padStart(4, '0');
+        rightRows.push(` ${dim}#${seq}\x1b[0m ${ev[2]}${padRight(ev[0]!, 12)}\x1b[0m ${dim}${ev[1]}\x1b[0m`);
+      }
+
+      for (let r = 0; r < bodyH; r++) {
+        const L = fitCell(leftRows[r] ?? '', leftInner);
+        const R = fitCell(rightRows[r] ?? '', rightInner);
+        rowsBuf.push(`${dim}│\x1b[0m${L}${dim}│\x1b[0m${R}${dim}│\x1b[0m`);
+      }
+
+      rowsBuf.push(`${dim}├${'─'.repeat(leftInner)}┴${'─'.repeat(rightInner)}┤\x1b[0m`);
+      const ftr = ` ${dim}keys:\x1b[0m ${ink}1-5\x1b[0m ${dim}acts ·\x1b[0m ${ink}space\x1b[0m ${dim}pause ·\x1b[0m ${ink}</>\x1b[0m ${dim}live DOM inspector · click logo for theme\x1b[0m`;
+      rowsBuf.push(`${dim}│\x1b[0m${fitCell(ftr, boxW - 2)}${dim}│\x1b[0m`);
+      rowsBuf.push(`${dim}└${'─'.repeat(boxW - 2)}┘\x1b[0m`);
+    } else {
+      const inner = Math.max(20, cols - 2);
+      const sw = Math.max(8, inner - 14);
+      rowsBuf.push(`${dim}┌${'─'.repeat(inner)}┐\x1b[0m`);
+      rowsBuf.push(`${dim}│\x1b[0m${fitCell(` ${hi}04 · TUI\x1b[0m ${teal}● ${hz}fps\x1b[0m ${dim}23.5KB gz\x1b[0m`, inner)}${dim}│\x1b[0m`);
+      rowsBuf.push(`${dim}├${'─'.repeat(inner)}┤\x1b[0m`);
+      const mobileLines = [
+        ` ${dim}DOM \x1b[0m ${teal}${makeSpark(sw, 0, 4.4)}\x1b[0m`,
+        ` ${dim}VT  \x1b[0m ${blue}${makeSpark(sw, 1.5, 3.2)}\x1b[0m`,
+        ` ${dim}SGR \x1b[0m ${plum}${makeSpark(sw, 3.0, 3.8)}\x1b[0m`,
+        ` ${dim}Hit \x1b[0m ${barMeter(0.98, Math.max(6, sw - 6), hi, dim)} ${ink}${hitPct}%\x1b[0m`,
+        `${dim}${'─'.repeat(inner)}\x1b[0m`,
+        ` ${ink}termlab (13 terminals)\x1b[0m`,
+        ` ${padRight('scroll-10k', 15)} ${teal}1.66ms #1\x1b[0m`,
+        ` ${padRight('halfblock-60hz', 15)} ${teal}63.4ms #1\x1b[0m`,
+        ` ${padRight('conformance', 15)} ${hi}18/18 VT\x1b[0m`,
+        ` ${padRight('agent text', 15)} ${hi}11/11 AX\x1b[0m`,
+        `${dim}${'─'.repeat(inner)}\x1b[0m`,
+        ` ${spectrumStrip(inner - 2, t)}`,
+        ` ${spectrumStrip(inner - 2, t + 1.2)}`,
+      ];
+      const bodyH = Math.max(8, rows - 4);
+      const tickOff = Math.floor(t * 3);
+      while (mobileLines.length < bodyH) {
+        const seq = tickOff + mobileLines.length;
+        mobileLines.push(` ${dim}#${seq}\x1b[0m ${teal}OSC 133;D;0\x1b[0m ${dim}0 <canvas>\x1b[0m`);
+      }
+      for (let r = 0; r < bodyH; r++) {
+        rowsBuf.push(`${dim}│\x1b[0m${fitCell(mobileLines[r] ?? '', inner)}${dim}│\x1b[0m`);
+      }
+      rowsBuf.push(`${dim}└${'─'.repeat(inner)}┘\x1b[0m`);
+    }
 
     const out: string[] = ['\x1b[?2026h\x1b[?25l\x1b[?7l'];
     const revealRows = Math.ceil(rows * Math.min(1, morphT * 1.4));
     for (let r = 0; r < rows; r++) {
-      if (r < revealRows) {
-        out.push(`\x1b[${r + 1};1H${lines[r] ?? ''}\x1b[0m\x1b[K`);
-      } else {
-        out.push(`\x1b[${r + 1};1H\x1b[K`);
-      }
+      out.push(`\x1b[${r + 1};1H${r < revealRows ? (rowsBuf[r] ?? '') : ''}\x1b[0m\x1b[K`);
     }
     out.push('\x1b[?2026l');
     return out.join('');
@@ -892,16 +1041,16 @@ export async function mountShowreel(
     const dim = '\x1b[90m';
 
     if (!paused) {
-      const targetStep = Math.min(DEMO_REPL_SCRIPTS.length - 1, Math.floor(elapsed / 2100));
-      const localMs = elapsed - targetStep * 2100;
+      const targetStep = Math.min(DEMO_REPL_SCRIPTS.length - 1, Math.floor(elapsed / 2000));
+      const localMs = elapsed - targetStep * 2000;
       const src = DEMO_REPL_SCRIPTS[targetStep]!;
       replScriptStep = targetStep;
-      replTypedChars = Math.min(src.length, Math.floor(localMs / 24));
+      replTypedChars = Math.min(src.length, Math.floor(localMs / 20));
       if (replTypedChars >= src.length && replLastEvalStep < targetStep) {
         replLastEvalStep = targetStep;
         void evalInWorker(src).then((res) => {
           userReplHistory.push({ cmd: src, ...res });
-          if (userReplHistory.length > 6) userReplHistory.shift();
+          if (userReplHistory.length > 10) userReplHistory.shift();
         });
       }
     }
@@ -910,30 +1059,31 @@ export async function mountShowreel(
       ? userReplInput
       : (DEMO_REPL_SCRIPTS[replScriptStep] ?? '').slice(0, replTypedChars);
     const caret = Math.floor(performance.now() / 480) % 2 === 0 ? `${hi}▏\x1b[0m` : ' ';
+    const rule = '─'.repeat(Math.max(12, cols - 2));
 
     const lines: string[] = [
       `${hi}05 · isolated Web Worker JS REPL\x1b[0m ${dim}· live execution · start typing anytime to take over\x1b[0m`,
+      `${dim}${rule}\x1b[0m`,
       '',
     ];
-    for (const h of userReplHistory.slice(-5)) {
-      lines.push(`  ${hi}>\x1b[0m ${ink}${h.cmd.slice(0, Math.max(20, cols - 6))}\x1b[0m`);
-      lines.push(`  ${h.ok ? teal : red}${h.out.slice(0, Math.max(20, cols - 14))}\x1b[0m ${dim}(${h.ms}ms)\x1b[0m`);
+    const maxHistory = Math.max(2, Math.floor((rows - 8) / 3));
+    for (const h of userReplHistory.slice(-maxHistory)) {
+      lines.push(`  ${hi}>\x1b[0m ${ink}${h.cmd.slice(0, Math.max(18, cols - 6))}\x1b[0m`);
+      lines.push(`  ${h.ok ? teal : red}${h.out.slice(0, Math.max(18, cols - 14))}\x1b[0m ${dim}(${h.ms}ms)\x1b[0m`);
       lines.push('');
     }
     lines.push(`  ${hi}>\x1b[0m ${ink}${activePromptText}\x1b[0m${caret}`);
-    if (paused) {
-      lines.push('');
-      lines.push(`  ${dim}interactive mode active · press Enter to eval in Web Worker · click play to resume loop\x1b[0m`);
-    }
+
+    while (lines.length < rows - 2) lines.push('');
+    lines[rows - 2] = `${dim}${rule}\x1b[0m`;
+    lines[rows - 1] = paused
+      ? `${teal}  interactive mode\x1b[0m ${dim}· press Enter to eval in Web Worker · click play to resume showreel\x1b[0m`
+      : `${dim}  Web Worker sandbox · ${userReplHistory.length} evaluated turns · type any JS expression to pause & interact\x1b[0m`;
 
     const out: string[] = ['\x1b[?2026h\x1b[?25l\x1b[?7l'];
     const revealRows = Math.ceil(rows * Math.min(1, morphT * 1.4));
     for (let r = 0; r < rows; r++) {
-      if (r < revealRows) {
-        out.push(`\x1b[${r + 1};1H${lines[r] ?? ''}\x1b[0m\x1b[K`);
-      } else {
-        out.push(`\x1b[${r + 1};1H\x1b[K`);
-      }
+      out.push(`\x1b[${r + 1};1H${r < revealRows ? (lines[r] ?? '') : ''}\x1b[0m\x1b[K`);
     }
     out.push('\x1b[?2026l');
     return out.join('');

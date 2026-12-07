@@ -7,6 +7,12 @@ Tiny DOM-rendered terminal emulator for the web.
 
 Live demo: [cloudterm.customer0.dev](https://cloudterm.customer0.dev/) · Benchmarks & VT conformance: [termlab.coey.dev](https://termlab.coey.dev/)
 
+https://cloudterm.customer0.dev/reel.mp4
+
+[![cloudterm reel: 35 seconds, every frame rendered by cloudterm as HTML text](docs/screenshots/reel-poster.jpg)](https://cloudterm.customer0.dev/reel.mp4)
+
+The 35-second reel above is one cloudterm terminal. Each frame is 236×130 truecolor half-block cells written as VT escapes, with 0 `<canvas>`. The numbers come from the [termlab](https://termlab.coey.dev/) result files (Apple M4 Pro, Chrome 159, 1 round). The source is in [`video/`](video/): `reel.ts` draws the frames, `audio.ts` builds the soundtrack from the same cue file, and `capture.ts` writes the mp4.
+
 ![cloudterm Horizon skin with live Agent Lens DOM inspector](docs/screenshots/horizon.png)
 
 Pure DOM means the terminal does not have to look like a black `<canvas>` box. Swap typography (monospace or proportional), cursor shape (`block` / `bar` / `underline`), 16-color ANSI palettes, and glass or paper surfaces live with `term.setTheme()`:

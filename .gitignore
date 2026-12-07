@@ -7,3 +7,4 @@ bun.lock.backup
 test/REPORT.md
 site
 .wrangler
+video/out

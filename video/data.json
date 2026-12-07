@@ -1,0 +1,128 @@
+{
+  "generatedAt": "2026-12-06",
+  "machine": "Apple M4 Pro",
+  "browser": "Chrome 159",
+  "terminals": [
+    {
+      "id": "cloudterm",
+      "version": "0.0.17",
+      "gzipBytes": 31733,
+      "canvas": false,
+      "textInDom": true,
+      "halfblockMs": 599,
+      "shaderMs": 549
+    },
+    {
+      "id": "xterm-dom",
+      "version": "6.0.0",
+      "gzipBytes": 87643,
+      "canvas": false,
+      "textInDom": true,
+      "halfblockMs": 1034,
+      "shaderMs": 800
+    },
+    {
+      "id": "xterm-webgl",
+      "version": "6.0.0",
+      "gzipBytes": 122768,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 2509,
+      "shaderMs": 550
+    },
+    {
+      "id": "wterm",
+      "version": "0.6.0",
+      "gzipBytes": 78871,
+      "canvas": true,
+      "textInDom": true,
+      "halfblockMs": 550,
+      "shaderMs": 814
+    },
+    {
+      "id": "wterm-webgl",
+      "version": "0.6.0",
+      "gzipBytes": 78871,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 551,
+      "shaderMs": 550
+    },
+    {
+      "id": "ghostty-web",
+      "version": "0.4.0",
+      "gzipBytes": 184556,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 1061,
+      "shaderMs": 1051
+    },
+    {
+      "id": "xterm-dom-beta",
+      "version": "6.1.0-beta.339",
+      "gzipBytes": 83608,
+      "canvas": false,
+      "textInDom": true,
+      "halfblockMs": 1070,
+      "shaderMs": 802
+    },
+    {
+      "id": "restty",
+      "version": "0.3.0",
+      "gzipBytes": 720927,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 566,
+      "shaderMs": 567
+    },
+    {
+      "id": "ferroterm",
+      "version": "0.8.0",
+      "gzipBytes": 67387,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 526,
+      "shaderMs": 536
+    },
+    {
+      "id": "t3code-ghostty",
+      "version": "t3code",
+      "gzipBytes": 221431,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 550,
+      "shaderMs": 543
+    },
+    {
+      "id": "auterm",
+      "version": "0.1.0",
+      "gzipBytes": 16414,
+      "canvas": true,
+      "textInDom": false,
+      "halfblockMs": 541,
+      "shaderMs": 537
+    },
+    {
+      "id": "hterm-upstream",
+      "version": "1.92.1",
+      "gzipBytes": 81528,
+      "canvas": false,
+      "textInDom": false,
+      "halfblockMs": 3350,
+      "shaderMs": 2033
+    },
+    {
+      "id": "hterm",
+      "version": "1.4.1",
+      "gzipBytes": 143092,
+      "canvas": false,
+      "textInDom": false,
+      "halfblockMs": 2217,
+      "shaderMs": 1417
+    }
+  ],
+  "conformance": "18/18",
+  "usability": "10/10",
+  "axDomNodes": 100,
+  "axReadMs": 23
+}

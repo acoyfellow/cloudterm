@@ -4,6 +4,13 @@ All notable changes to cloudterm will be documented here.
 
 ## Unreleased
 
+## 0.0.21
+
+- **`cloudterm/webmcp` agent tools** (separate import, 3.2 KB gzip): registers WebMCP tools on `navigator.modelContext`. Read tools: `read_screen`, `search_scrollback`, `last_command`, `wait_for`, `diff`, `errors`, `links`. Input tools, on by default: `type`, `key`, `run`. Pass `confirm` to ask before each input, or `allowInput: false` for read only.
+- **`term.input(data)`:** sends text or bytes through `onData`, the same path as keyboard input.
+- **Many terminals:** scrollback grows as lines arrive instead of preallocating 10,000 slots, and the alt screen is allocated on first use. About 110 KB to 18 KB RSS per idle 80x24 terminal; create time 3-4x lower. Benches in `scripts/many.ts` (headless) and `scripts/many-dom.ts` (Chrome).
+- Docs: search scope (Cmd+F vs `term.search()`), WebMCP tools, `term.input` in `/docs` and `llms.txt`.
+
 ## 0.0.20
 
 - Fix `autoHeight` sizing: keep `maxRows` during grid compute and size from used lines.

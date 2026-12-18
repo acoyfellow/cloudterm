@@ -26,3 +26,13 @@ describe('wcwidth coverage', () => {
     expect(wcwidth('\u{1f3fb}')).toBe(2);
   });
 });
+
+test('includes both wide interval endpoints and the first combining mark', () =>{
+  expect(wcwidth('\u1100')).toBe(2);
+  expect(wcwidth('\u115f')).toBe(2);
+  expect(wcwidth('\u0300')).toBe(0);
+});
+
+test('Greek omega occupies one cell', () => {
+  expect(wcwidth('Ω')).toBe(1);
+});

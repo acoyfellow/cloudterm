@@ -251,3 +251,43 @@ describe('AnsiParser string terminators', () => {
     expect(printedAfter('\x1b]10;?\x1b\\\x1b]11;?\x1b\\bash-5.3# ')).toBe('bash-5.3# ');
   });
 });
+
+describe('AnsiParser Rattle-proved bounds and fast/slow parity', () => {
+  test('saturates CSI parameters and matches across single-chunk vs split-chunk writes', () => {
+    for (const seq of ['4294967297', '4294967334;5;196', '9'.repeat(400)]) {
+      const a = new AnsiParser(makeSink());
+      a.writeString(`\x1b[${seq}m`);
+      const b = new AnsiParser(makeSink());
+      b.writeString('\x1b');
+      b.writeString(`[${seq}m`);
+      expect(a.getAttr()).toEqual(b.getAttr());
+    }
+  });
+
+  test('caps CSI params at 32 and drops overflowing sequences without unbounded growth', () => {
+    let cursorCalls = 0;
+    const sink = { ...makeSink(), cursorPosition: () => { cursorCalls++; } };
+    const parser = new AnsiParser(sink);
+    // 33 params (> 32) must be dropped
+    parser.writeString('\x1b[' + '1;'.repeat(32) + '1H');
+    expect(cursorCalls).toBe(0);
+    // Subsequent valid CSI still dispatches cleanly
+    parser.writeString('\x1b[2;3H');
+    expect(cursorCalls).toBe(1);
+  });
+
+  test('caps OSC buffer at 1 MiB and drops overflowing payloads', () => {
+    const titles: string[] = [];
+    const sink = { ...makeSink(), title: (t: string) => titles.push(t) };
+    const parser = new AnsiParser(sink);
+    // 1 MiB payload ("0;" + 1048574 'A's = 1048576 bytes) dispatches
+    parser.writeString('\x1b]0;' + 'A'.repeat(1_048_574) + '\x07');
+    expect(titles.length).toBe(1);
+    // 1 MiB + 1 byte is dropped
+    parser.writeString('\x1b]0;' + 'B'.repeat(1_048_575) + '\x07');
+    expect(titles.length).toBe(1);
+    // Subsequent valid OSC dispatches
+    parser.writeString('\x1b]0;ok\x07');
+    expect(titles).toEqual(['A'.repeat(1_048_574), 'ok']);
+  });
+});

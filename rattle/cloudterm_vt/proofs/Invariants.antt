@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.cloudterm_vt.crate.given use main-given
+from RattleGenerated.Prelude use ℕ, ◌≤◌, ◌<◌, ◌+◌, ◌*◌, ⊤, length, ◌≡◌
+
+abbrev pub main {𝓁} : main-given {𝓁, _}
+main = record {
+  loop-buffer = λ now. (length now.buffer ≡ 1024) × (length now.out ≡ 72000) × (now.v.n ≤ 32) × (now.v.ni ≤ 2) × (now.v.cur ≤ 65535) × (now.v.state ≤ 7) × (now.v.osc_len ≤ 1048576);
+  loop-i = λ now. (now.n ≤ 1024) × (now.i ≤ now.n) × (now.k ≤ 70 * now.i) × (length now.buffer ≡ 1024) × (length now.out ≡ 72000) × (now.v.n ≤ 32) × (now.v.ni ≤ 2) × (now.v.cur ≤ 65535) × (now.v.state ≤ 7) × (now.v.osc_len ≤ 1048576);
+  loop-j = λ now. (now.n ≤ 1024) × (now.i < now.n) × (now.j ≤ now.v.n) × (now.k ≤ 70 * now.i + 3 + 2 * now.j) × (length now.buffer ≡ 1024) × (length now.out ≡ 72000) × (now.v.n ≤ 32) × (now.v.ni ≤ 2) × (now.v.cur ≤ 65535) × (now.v.state ≤ 7) × (now.v.osc_len ≤ 1048576);
+  loop-rest = λ now. (length now.buffer ≡ 1024) × (length now.out ≡ 72000) × (now.v.n ≤ 32) × (now.v.ni ≤ 2) × (now.v.cur ≤ 65535) × (now.v.state ≤ 7) × (now.v.osc_len ≤ 1048576);
+}

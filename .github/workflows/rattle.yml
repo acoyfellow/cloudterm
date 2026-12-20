@@ -1,0 +1,50 @@
+name: rattle-proof
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - src/parser.ts
+      - src/parser.test.ts
+      - rattle/**
+      - .github/workflows/rattle.yml
+
+permissions:
+  contents: read
+
+jobs:
+  prove-and-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Rattle (pinned rattle-3237c1496)
+        run: |
+          curl -fsSL -o /tmp/rattle.tar.gz \
+            https://github.com/mikamika06/rattleup/releases/download/rattle-3237c1496/rattle-x86_64-linux.tar.gz
+          echo "fd8940895869c128ae6f43b01366ef292168f139a247633582601b729179fcca  /tmp/rattle.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.rattle"
+          tar -xzf /tmp/rattle.tar.gz -C "$HOME/.rattle" --strip-components=1
+          echo "$HOME/.rattle/bin" >> "$GITHUB_PATH"
+
+      - name: Prove and compile cloudterm_vt
+        run: rattle-run --proved -O3 --build-only -o /tmp/cloudterm_vt rattle/cloudterm_vt
+
+      - name: Run proof-teeth mutation checks
+        run: |
+          rattle/proof-teeth.sh rattle/cloudterm_vt \
+            's/    if v.n < MAX_PARAMS {/    if v.n <= MAX_PARAMS {/' \
+            's/    if v.osc_len + k <= OSC_MAX {/    if true {/' \
+            's/    if v > PARAM_MAX { PARAM_MAX } else { v }/    v/' \
+            's/            if v.overflow {/            if false {/' \
+            's/            v.state = S_ESC;$/            v.state = 9;/' \
+            's/        if b == 92 {$/        if b == 93 {/' \
+            's/                return A_OSC_DROPPED;/                return A_OSC;/' \
+            's/        if b == 27 {$/        if b == 28 {/' \
+            's/            return A_CSI;/            return A_ESC;/' \
+            's/                return A_CSI_DROPPED;/                return A_CSI;/'
+
+      - name: Differential check against TypeScript AnsiParser
+        run: bun rattle/diff.ts /tmp/cloudterm_vt

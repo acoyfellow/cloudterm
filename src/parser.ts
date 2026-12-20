@@ -204,6 +204,7 @@ const S_ESC_AWAITING_CHARSET_FINAL = 5;
 const S_IGNORED_CONTROL_STRING = 6;
 const S_IGNORED_CONTROL_STRING_ESC = 7;
 type S = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+const MAX_PARAMS = 32, MAX_INTER = 2, PARAM_MAX = 65534, OSC_MAX = 1_048_576;
 
 const DEC_LINE_DRAWING = ' ◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·';
 
@@ -213,13 +214,14 @@ export class AnsiParser {
   private currentParam = -1; // -1 means "empty"
   private intermediate = '';
   private oscBuf = '';
+  private ov = false;
   private charsetDesignating = false;
   private g0LineDrawing = false;
   private attr: CellAttr = DEFAULT_ATTR;
   // Streaming UTF-8 decoder. Buffers partial multi-byte sequences across
   // calls internally, so chunk boundaries in the middle of a codepoint
   // are handled natively without a userspace pending-bytes array.
-  private utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+  private utf8Decoder = new TextDecoder();
   private pendingHighSurrogate = '';
 
   constructor(private sink: ParserSink) {}
@@ -288,7 +290,7 @@ export class AnsiParser {
           while (end < text.length) {
             const part = text.charCodeAt(end);
             if (part >= 0x30 && part <= 0x39) {
-              cur = (cur < 0 ? 0 : cur) * 10 + part - 0x30;
+              cur = Math.min(PARAM_MAX, (cur < 0 ? 0 : cur) * 10 + part - 0x30);
               end++;
               continue;
             }
@@ -415,8 +417,8 @@ export class AnsiParser {
           this.dispatchOsc();
           return;
         }
-        this.oscBuf += '\x1b';
-        this.oscBuf += ch;
+        if (this.oscBuf.length + 2 <= OSC_MAX) this.oscBuf += '\x1b' + ch;
+        else this.ov = true;
         this.state = S_OSC;
         return;
       case S_IGNORED_CONTROL_STRING:
@@ -458,8 +460,6 @@ export class AnsiParser {
         case 0x0d:
           this.sink.carriageReturn();
           return;
-        default:
-          return; // ignore other C0
       }
     }
     if (this.g0LineDrawing && code >= 0x5f && code <= 0x7e) {
@@ -474,11 +474,13 @@ export class AnsiParser {
       this.params = [];
       this.currentParam = -1;
       this.intermediate = '';
+      this.ov = false;
       this.state = S_CSI;
       return;
     }
     if (ch === ']') {
       this.oscBuf = '';
+      this.ov = false;
       this.state = S_OSC;
       return;
     }
@@ -487,7 +489,7 @@ export class AnsiParser {
       this.state = S_ESC_AWAITING_CHARSET_FINAL;
       return;
     }
-    if (ch === 'P' || ch === 'X' || ch === '^' || ch === '_') {
+    if ('PX^_'.includes(ch)) {
       this.state = S_IGNORED_CONTROL_STRING;
       return;
     }
@@ -519,71 +521,43 @@ export class AnsiParser {
       case 'c':
         this.reset();
         break;
-      case '=':
-      case '>':
-        break;
-      default:
-        break;
     }
     this.state = S_GROUND;
-    void code;
   }
 
   private csi(ch: string, code: number): void {
-    // CSI = ESC [ P...P I...I F
-    // Parameters: digits, separated by ';' or ':'
     if (code >= 0x30 && code <= 0x39) {
-      // digit
-      if (this.currentParam < 0) this.currentParam = 0;
-      this.currentParam = this.currentParam * 10 + (code - 0x30);
-      return;
-    }
-    if (ch === ';' || ch === ':') {
-      this.params.push(this.currentParam);
+      this.currentParam = Math.min(PARAM_MAX, (this.currentParam < 0 ? 0 : this.currentParam) * 10 + code - 0x30);
+    } else if (ch === ';' || ch === ':' || (code >= 0x40 && code <= 0x7e)) {
+      if (this.params.length < MAX_PARAMS) this.params.push(this.currentParam);
+      else this.ov = true;
       this.currentParam = -1;
-      return;
-    }
-    if (code >= 0x3c && code <= 0x3f) {
-      // Private-mode prefix byte (<, =, >, ?). Must appear before any digits.
-      // Store as intermediate so dispatch can detect it.
-      this.intermediate += ch;
-      return;
-    }
-    if (code >= 0x20 && code <= 0x2f) {
-      // intermediate (space through /)
-      this.intermediate += ch;
-      return;
-    }
-    if (code >= 0x40 && code <= 0x7e) {
-      // final byte
-      this.params.push(this.currentParam);
-      this.dispatchCsi(ch);
+      if (code >= 0x40) {
+        if (!this.ov) this.dispatchCsi(ch);
+        this.state = S_GROUND;
+        this.params = [];
+      }
+    } else if ((code >= 0x3c && code <= 0x3f) || (code >= 0x20 && code <= 0x2f)) {
+      if (this.intermediate.length < MAX_INTER) this.intermediate += ch;
+      else this.ov = true;
+    } else {
       this.state = S_GROUND;
-      this.params = [];
-      this.currentParam = -1;
-      this.intermediate = '';
-      return;
     }
-    // bogus
-    this.state = S_GROUND;
   }
 
   private osc(ch: string, code: number): void {
     if (code === 0x07) {
       this.dispatchOsc();
-      this.state = S_GROUND;
-      return;
-    }
-    if (code === 0x1b) {
+    } else if (code === 0x1b) {
       this.state = S_OSC_ESC;
-      return;
-    }
-    this.oscBuf += ch;
+    } else if (this.oscBuf.length + 1 <= OSC_MAX) this.oscBuf += ch;
+    else this.ov = true;
   }
 
   private dispatchOsc(): void {
-    const buf = this.oscBuf;
+    const buf = this.ov ? '' : this.oscBuf;
     this.oscBuf = '';
+    this.ov = false;
     const idx = buf.indexOf(';');
     if (idx < 0) {
       this.state = S_GROUND;

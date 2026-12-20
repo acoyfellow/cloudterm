@@ -1,0 +1,277 @@
+//! Bounded, proved port of the control-sequence state machine in acoyfellow/cloudterm
+//! src/parser.ts AnsiParser.step()/esc()/csi()/osc() (cloudterm @ 9fe277a9004b28785c51f100fab9a7c2efa9923f).
+//!
+//! Same states and transitions as the TS parser, with three hardening changes that the TS lacks:
+//!   * at most MAX_PARAMS (32) CSI parameters are kept   (TS: unbounded `params: number[]`)
+//!   * each parameter saturates at PARAM_MAX (65534)      (TS: grows to Infinity; the Int32Array fast
+//!     path wraps mod 2^32, so `ESC[4294967297m` turns bold in one chunk and not in two)
+//!   * the OSC payload length is capped at OSC_MAX        (TS: unbounded `oscBuf` string)
+//! Over-long sequences still end where the TS ends them, but are dropped instead of dispatched.
+
+#![targets("x86_64-linux")]
+
+use std::io;
+
+pub const S_GROUND: u8 = 0;
+pub const S_ESC: u8 = 1;
+pub const S_CSI: u8 = 2;
+pub const S_OSC: u8 = 3;
+pub const S_OSC_ESC: u8 = 4;
+pub const S_CHARSET: u8 = 5;
+pub const S_IGNORED: u8 = 6;
+pub const S_IGNORED_ESC: u8 = 7;
+
+pub const MAX_PARAMS: usize = 32;
+pub const MAX_INTER: usize = 2;
+pub const PARAM_MAX: u32 = 65534;
+pub const EMPTY: u32 = 65535;
+pub const OSC_MAX: u32 = 1048576;
+
+pub const A_NONE: u8 = 0;
+pub const A_CSI: u8 = 1;
+pub const A_CSI_DROPPED: u8 = 2;
+pub const A_OSC: u8 = 3;
+pub const A_OSC_DROPPED: u8 = 4;
+pub const A_ESC: u8 = 5;
+
+#[derive(Drop)]
+pub struct Vt {
+    pub state: u8,
+    pub params: [u32; 32],
+    pub n: usize,
+    pub cur: u32,
+    pub inter: [u8; 2],
+    pub ni: usize,
+    pub overflow: bool,
+    pub osc_len: u32,
+    pub osc_overflow: bool,
+}
+
+#[total]
+pub fn new_vt() -> Vt
+    ensures { (result.state ≡ 0) × (result.n ≡ 0) × (result.cur ≡ 65535) × (result.ni ≡ 0) × (result.osc_len ≡ 0) }
+{
+    Vt { state: S_GROUND, params: [0; 32], n: 0, cur: EMPTY, inter: [0; 2], ni: 0, overflow: false, osc_len: 0, osc_overflow: false }
+}
+
+/// One step of csi(): a digit.  Saturates instead of growing without bound.
+#[total]
+pub fn push_digit(cur: u32, d: u32) -> u32
+    requires { (cur ≤ 65535) × (d ≤ 9) }
+    ensures bounded { result ≤ 65534 }
+    ensures exact { cur ≡ 65535 → result ≡ d }
+    ensures exact2 { cur < 65535 → cur * 10 + d ≤ 65534 → result ≡ cur * 10 + d }
+    ensures saturates { cur < 65535 → 65534 < cur * 10 + d → result ≡ 65534 }
+{
+    if cur == EMPTY {
+        return d;
+    }
+    let v = cur * 10 + d;
+    if v > PARAM_MAX { PARAM_MAX } else { v }
+}
+
+#[total]
+fn push_param(v: &mut Vt)
+    requires { (v.old.n ≤ 32) × (v.old.ni ≤ 2) × (v.old.cur ≤ 65535) × (v.old.state ≤ 7) × (v.old.osc_len ≤ 1048576) }
+    ensures { (v.new.n ≤ 32) × (v.new.ni ≤ 2) × (v.new.cur ≡ 65535) × (v.new.state ≡ v.old.state) × (v.new.osc_len ≤ 1048576) }
+{
+    if v.n < MAX_PARAMS {
+        v.params[v.n] = v.cur;
+        v.n += 1;
+    } else {
+        v.overflow = true;
+    }
+    v.cur = EMPTY;
+}
+
+#[total]
+fn osc_add(v: &mut Vt, k: u32)
+    requires { (v.old.n ≤ 32) × (v.old.ni ≤ 2) × (v.old.cur ≤ 65535) × (v.old.state ≤ 7) × (v.old.osc_len ≤ 1048576) × (k ≤ 2) }
+    ensures { (v.new.n ≤ 32) × (v.new.ni ≤ 2) × (v.new.cur ≤ 65535) × (v.new.state ≡ v.old.state) × (v.new.osc_len ≤ 1048576) }
+{
+    if v.osc_len + k <= OSC_MAX {
+        v.osc_len += k;
+    } else {
+        v.osc_overflow = true;
+    }
+}
+
+/// esc(): the byte after ESC (also reached from IGNORED_ESC).
+#[total]
+fn esc(v: &mut Vt, b: u8) -> u8
+    requires { (v.old.n ≤ 32) × (v.old.ni ≤ 2) × (v.old.cur ≤ 65535) × (v.old.state ≤ 7) × (v.old.osc_len ≤ 1048576) }
+    ensures { (v.new.n ≤ 32) × (v.new.ni ≤ 2) × (v.new.cur ≤ 65535) × (v.new.state ≤ 7) × (v.new.osc_len ≤ 1048576) × ((result ≡ 0) ⊎ (result ≡ 5)) }
+{
+    if b == 91 {
+        v.n = 0;
+        v.cur = EMPTY;
+        v.ni = 0;
+        v.overflow = false;
+        v.state = S_CSI;
+        return A_NONE;
+    }
+    if b == 93 {
+        v.osc_len = 0;
+        v.osc_overflow = false;
+        v.state = S_OSC;
+        return A_NONE;
+    }
+    if b >= 32 && b <= 47 {
+        v.state = S_CHARSET;
+        return A_NONE;
+    }
+    if b == 80 || b == 88 || b == 94 || b == 95 {
+        v.state = S_IGNORED;
+        return A_NONE;
+    }
+    if b == 78 || b == 79 {
+        v.state = S_CHARSET;
+        return A_NONE;
+    }
+    v.state = S_GROUND;
+    A_ESC
+}
+
+/// AnsiParser.step() on one byte (ASCII; the TS sees UTF-16 code units, which agree below 0x80).
+#[total]
+pub fn step(v: &mut Vt, b: u8) -> u8
+    requires { (v.old.n ≤ 32) × (v.old.ni ≤ 2) × (v.old.cur ≤ 65535) × (v.old.state ≤ 7) × (v.old.osc_len ≤ 1048576) }
+    ensures bounded { (v.new.n ≤ 32) × (v.new.ni ≤ 2) × (v.new.cur ≤ 65535) × (v.new.state ≤ 7) × (v.new.osc_len ≤ 1048576) }
+    ensures actions { result ≤ 5 }
+    ensures csi_only_on_final { (result ≡ 1 ⊎ result ≡ 2) → (v.old.state ≡ 2) × (64 ≤ b) × (b ≤ 126) × (v.new.state ≡ 0) }
+    ensures csi_dispatch_is_clean { result ≡ 1 → v.new.overflow ≡ false }
+    ensures osc_only_on_terminator { (result ≡ 3 ⊎ result ≡ 4) → ((v.old.state ≡ 3 × b ≡ 7) ⊎ (v.old.state ≡ 4 × b ≡ 92)) × (v.new.state ≡ 0) }
+    ensures csi_clean_dispatches { v.old.state ≡ 2 → 64 ≤ b → b ≤ 126 → v.new.overflow ≡ false → result ≡ 1 }
+    ensures csi_overflow_drops { v.old.state ≡ 2 → 64 ≤ b → b ≤ 126 → v.new.overflow ≡ true → result ≡ 2 }
+    ensures osc_bel { v.old.state ≡ 3 → b ≡ 7 → (v.new.state ≡ 0) × (v.old.osc_overflow ≡ false → result ≡ 3) × (v.old.osc_overflow ≡ true → result ≡ 4) }
+    ensures osc_st { v.old.state ≡ 4 → b ≡ 92 → (v.new.state ≡ 0) × (v.old.osc_overflow ≡ false → result ≡ 3) × (v.old.osc_overflow ≡ true → result ≡ 4) }
+    ensures esc_leaves_ground { v.old.state ≡ 0 → b ≡ 27 → v.new.state ≡ 1 }
+    ensures ground_stays { v.old.state ≡ 0 → b ≢ 27 → (v.new.state ≡ 0) × (result ≡ 0) }
+{
+    let s = v.state;
+    if s == S_GROUND {
+        if b == 27 {
+            v.state = S_ESC;
+        }
+        return A_NONE;
+    }
+    if s == S_ESC {
+        return esc(v, b);
+    }
+    if s == S_CSI {
+        if b >= 48 && b <= 57 {
+            v.cur = push_digit(v.cur, (b - 48) as u32);
+            return A_NONE;
+        }
+        if b == 59 || b == 58 {
+            push_param(v);
+            return A_NONE;
+        }
+        if (b >= 60 && b <= 63) || (b >= 32 && b <= 47) {
+            if v.ni < MAX_INTER {
+                v.inter[v.ni] = b;
+                v.ni += 1;
+            } else {
+                v.overflow = true;
+            }
+            return A_NONE;
+        }
+        if b >= 64 && b <= 126 {
+            push_param(v);
+            v.state = S_GROUND;
+            if v.overflow {
+                return A_CSI_DROPPED;
+            }
+            return A_CSI;
+        }
+        v.state = S_GROUND;
+        return A_NONE;
+    }
+    if s == S_OSC {
+        if b == 7 {
+            v.state = S_GROUND;
+            if v.osc_overflow {
+                return A_OSC_DROPPED;
+            }
+            return A_OSC;
+        }
+        if b == 27 {
+            v.state = S_OSC_ESC;
+            return A_NONE;
+        }
+        osc_add(v, 1);
+        return A_NONE;
+    }
+    if s == S_OSC_ESC {
+        if b == 92 {
+            v.state = S_GROUND;
+            if v.osc_overflow {
+                return A_OSC_DROPPED;
+            }
+            return A_OSC;
+        }
+        osc_add(v, 2);
+        v.state = S_OSC;
+        return A_NONE;
+    }
+    if s == S_CHARSET {
+        v.state = S_GROUND;
+        return A_NONE;
+    }
+    if s == S_IGNORED {
+        if b == 7 {
+            v.state = S_GROUND;
+        } else if b == 27 {
+            v.state = S_IGNORED_ESC;
+        }
+        return A_NONE;
+    }
+    // S_IGNORED_ESC
+    if b == 92 {
+        v.state = S_GROUND;
+        return A_NONE;
+    }
+    v.state = S_ESC;
+    esc(v, b)
+}
+
+/// Oracle wire: raw bytes in; per byte out  [state<<4 | action], and after an A_CSI also
+/// [n, intermediates count, p0_lo, p0_hi, ...].
+#[unconfined]
+fn main() -> u8 {
+    let mut v = new_vt();
+    let mut buffer = [0u8; 1024];
+    let mut out = [0u8; 72000];
+    loop {
+        let n = match io::read(0, &mut buffer) { Ok(n) => n, Err(_) => return 1 };
+        if n == 0 {
+            return 0;
+        }
+        let mut i: usize = 0;
+        let mut k: usize = 0;
+        while i < n {
+            let a = step(&mut v, buffer[i]);
+            out[k] = v.state * 16 + a;
+            k += 1;
+            if a == A_CSI {
+                out[k] = v.n as u8;
+                out[k + 1] = v.ni as u8;
+                k += 2;
+                let mut j: usize = 0;
+                while j < v.n {
+                    let p = v.params[j];
+                    out[k] = (p % 256) as u8;
+                    out[k + 1] = ((p / 256) % 256) as u8;
+                    k += 2;
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        let mut rest: &[u8] = out.split_at(k).0;
+        while rest.len() > 0 {
+            let w = match io::write(1, rest) { Ok(w) => w, Err(_) => return 1 };
+            rest = rest.split_at(w).1;
+        }
+    }
+}

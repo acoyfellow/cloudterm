@@ -212,6 +212,9 @@ export class AnsiParser {
   private state: S = S_GROUND;
   private params: number[] = [];
   private currentParam = -1; // -1 means "empty"
+  // Bit i set => params[i] was terminated by ':' so params[i + 1] is a
+  // sub-parameter of the same group (ITU T.416 / ECMA-48 colon syntax).
+  private subMask = 0;
   private intermediate = '';
   private oscBuf = '';
   private ov = false;
@@ -230,6 +233,7 @@ export class AnsiParser {
     this.state = S_GROUND;
     this.params = [];
     this.currentParam = -1;
+    this.subMask = 0;
     this.intermediate = '';
     this.oscBuf = '';
     this.charsetDesignating = false;
@@ -406,6 +410,12 @@ export class AnsiParser {
         this.osc(ch, code);
         return;
       case S_ESC_AWAITING_CHARSET_FINAL:
+        if (code === 0x1b) {
+          // ESC aborts an incomplete charset designation and starts a new escape.
+          this.charsetDesignating = false;
+          this.state = S_ESC;
+          return;
+        }
         if (this.charsetDesignating) {
           this.g0LineDrawing = ch === '0';
           this.charsetDesignating = false;
@@ -417,17 +427,26 @@ export class AnsiParser {
           this.dispatchOsc();
           return;
         }
-        if (this.oscBuf.length + 2 <= OSC_MAX) this.oscBuf += '\x1b' + ch;
+        if (this.oscBuf.length + 1 + ch.length <= OSC_MAX) this.oscBuf += '\x1b' + ch;
         else this.ov = true;
         this.state = S_OSC;
         return;
       case S_IGNORED_CONTROL_STRING:
-        if (code === 0x07) this.state = S_GROUND;
-        else if (code === 0x1b) this.state = S_IGNORED_CONTROL_STRING_ESC;
+        // DCS/SOS/PM/APC end at ST (ESC \) only, per ECMA-48 and xterm. BEL is
+        // payload here (unlike OSC): tmux passthrough wraps BEL-terminated OSCs
+        // inside DCS, and ending the DCS at that BEL leaked the rest as text.
+        if (code === 0x1b) this.state = S_IGNORED_CONTROL_STRING_ESC;
         return;
       case S_IGNORED_CONTROL_STRING_ESC:
         if (ch === '\\') {
           this.state = S_GROUND;
+          return;
+        }
+        if (code === 0x1b) {
+          // Doubled ESC inside a DCS/SOS/PM/APC body is an escaped ESC (tmux
+          // passthrough: ESC P tmux; ESC ESC [ ... ESC \). Stay in the string
+          // so the wrapped payload is not leaked to the screen.
+          this.state = S_IGNORED_CONTROL_STRING;
           return;
         }
         this.state = S_ESC;
@@ -470,9 +489,16 @@ export class AnsiParser {
   }
 
   private esc(ch: string, code: number): void {
+    if (code === 0x1b) {
+      // ESC ESC: the second ESC restarts the escape (VT500 "anywhere" rule)
+      // instead of returning to ground and leaking the rest as text.
+      this.state = S_ESC;
+      return;
+    }
     if (ch === '[') {
       this.params = [];
       this.currentParam = -1;
+      this.subMask = 0;
       this.intermediate = '';
       this.ov = false;
       this.state = S_CSI;
@@ -529,17 +555,25 @@ export class AnsiParser {
     if (code >= 0x30 && code <= 0x39) {
       this.currentParam = Math.min(PARAM_MAX, (this.currentParam < 0 ? 0 : this.currentParam) * 10 + code - 0x30);
     } else if (ch === ';' || ch === ':' || (code >= 0x40 && code <= 0x7e)) {
-      if (this.params.length < MAX_PARAMS) this.params.push(this.currentParam);
-      else this.ov = true;
+      if (this.params.length < MAX_PARAMS) {
+        if (ch === ':') this.subMask |= 1 << this.params.length;
+        this.params.push(this.currentParam);
+      } else this.ov = true;
       this.currentParam = -1;
       if (code >= 0x40) {
         if (!this.ov) this.dispatchCsi(ch);
         this.state = S_GROUND;
         this.params = [];
+        this.subMask = 0;
       }
     } else if ((code >= 0x3c && code <= 0x3f) || (code >= 0x20 && code <= 0x2f)) {
       if (this.intermediate.length < MAX_INTER) this.intermediate += ch;
       else this.ov = true;
+    } else if (code === 0x1b) {
+      // ESC cancels the CSI and begins a new escape sequence.
+      this.params = [];
+      this.subMask = 0;
+      this.state = S_ESC;
     } else {
       this.state = S_GROUND;
     }
@@ -550,7 +584,7 @@ export class AnsiParser {
       this.dispatchOsc();
     } else if (code === 0x1b) {
       this.state = S_OSC_ESC;
-    } else if (this.oscBuf.length + 1 <= OSC_MAX) this.oscBuf += ch;
+    } else if (this.oscBuf.length + ch.length <= OSC_MAX) this.oscBuf += ch;
     else this.ov = true;
   }
 
@@ -641,6 +675,12 @@ export class AnsiParser {
   private dispatchCsi(final: string): void {
     // Private modes start with '?'. Treat SGR specially when no '?'.
     const isPrivate = this.intermediate.includes('?');
+    if (this.subMask !== 0 && final !== 'm') {
+      // Colon sub-parameters only carry meaning for SGR. Elsewhere keep each
+      // group's leading value and drop its sub-parameters rather than
+      // misreading them as additional positional parameters.
+      this.params = this.params.filter((_, i) => i === 0 || ((this.subMask >>> (i - 1)) & 1) === 0);
+    }
     switch (final) {
       case 'A':
         this.sink.cursorUp(this.p(0, 1));
@@ -816,8 +856,17 @@ export class AnsiParser {
       return;
     }
     const next: CellAttr = { ...this.attr };
+    const mask = this.subMask;
     for (let i = 0; i < ps.length; i++) {
       const n = Math.max(0, ps[i]!);
+      if ((mask >>> i) & 1) {
+        // Colon group: params[i] followed by sub-parameters params[i+1..end].
+        let end = i + 1;
+        while (end < ps.length - 1 && (mask >>> end) & 1) end++;
+        this.applySgrGroup(next, n, ps.slice(i + 1, end + 1));
+        i = end;
+        continue;
+      }
       if (n !== 38 && n !== 48) {
         applySimpleSgr(next, n);
         continue;
@@ -833,5 +882,34 @@ export class AnsiParser {
       }
     }
     this.sink.setAttr((this.attr = canonicalAttr(next)));
+  }
+
+  // One colon-delimited SGR group, e.g. `4:3`, `38:5:n`, `38:2::r:g:b`.
+  // Sub-parameters never leak out as standalone SGR codes.
+  private applySgrGroup(next: CellAttr, code: number, sub: number[]): void {
+    if (code === 4) {
+      // 4:0 = no underline; 4:1..4:5 = single/double/curly/dotted/dashed.
+      const style = sub[0]! < 0 ? 1 : sub[0]!;
+      next.underline = style !== 0;
+      return;
+    }
+    if (code === 38 || code === 48) {
+      const key = code === 38 ? 'fg' : 'bg';
+      const mode = sub[0];
+      if (mode === 5) {
+        const idx = sub[1];
+        if (idx !== undefined && idx >= 0 && idx <= 255) next[key] = idx;
+      } else if (mode === 2) {
+        // ITU T.416: 38:2:<colorspace>:r:g:b; also accept the common 38:2:r:g:b.
+        const rgb = sub.length >= 5 ? sub.slice(2, 5) : sub.length === 4 ? sub.slice(1, 4) : null;
+        if (rgb) {
+          const [r, g, b] = rgb.map((v) => (v < 0 ? 0 : v & 0xff)) as [number, number, number];
+          next[key] = 0x01000000 | (r << 16) | (g << 8) | b;
+        }
+      }
+      return;
+    }
+    if (code === 58) return; // underline colour: unsupported, ignore whole group
+    applySimpleSgr(next, code);
   }
 }

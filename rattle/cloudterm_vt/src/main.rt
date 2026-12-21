@@ -7,6 +7,10 @@
 //!     path wraps mod 2^32, so `ESC[4294967297m` turns bold in one chunk and not in two)
 //!   * the OSC payload length is capped at OSC_MAX        (TS: unbounded `oscBuf` string)
 //! Over-long sequences still end where the TS ends them, but are dropped instead of dispatched.
+//!
+//! ESC handling (TCB break 4): ESC inside ESC/CSI/charset restarts the escape (VT500 "anywhere"
+//! rule) instead of dropping to ground and leaking the tail as text; inside DCS/SOS/PM/APC a doubled
+//! ESC is an escaped ESC (tmux passthrough) and the string ends only at ST, never at BEL.
 
 #![targets("x86_64-linux")]
 
@@ -101,7 +105,12 @@ fn osc_add(v: &mut Vt, k: u32)
 fn esc(v: &mut Vt, b: u8) -> u8
     requires { (v.old.n ≤ 32) × (v.old.ni ≤ 2) × (v.old.cur ≤ 65535) × (v.old.state ≤ 7) × (v.old.osc_len ≤ 1048576) }
     ensures { (v.new.n ≤ 32) × (v.new.ni ≤ 2) × (v.new.cur ≤ 65535) × (v.new.state ≤ 7) × (v.new.osc_len ≤ 1048576) × ((result ≡ 0) ⊎ (result ≡ 5)) }
+    ensures restarts { b ≡ 27 → (v.new.state ≡ 1) × (result ≡ 0) }
 {
+    if b == 27 {
+        v.state = S_ESC;
+        return A_NONE;
+    }
     if b == 91 {
         v.n = 0;
         v.cur = EMPTY;
@@ -147,6 +156,9 @@ pub fn step(v: &mut Vt, b: u8) -> u8
     ensures osc_st { v.old.state ≡ 4 → b ≡ 92 → (v.new.state ≡ 0) × (v.old.osc_overflow ≡ false → result ≡ 3) × (v.old.osc_overflow ≡ true → result ≡ 4) }
     ensures esc_leaves_ground { v.old.state ≡ 0 → b ≡ 27 → v.new.state ≡ 1 }
     ensures ground_stays { v.old.state ≡ 0 → b ≢ 27 → (v.new.state ≡ 0) × (result ≡ 0) }
+    ensures esc_never_leaks { (v.old.state ≡ 1 ⊎ v.old.state ≡ 2 ⊎ v.old.state ≡ 5) → b ≡ 27 → (v.new.state ≡ 1) × (result ≡ 0) }
+    ensures string_ignores_bel { v.old.state ≡ 6 → (v.new.state ≡ 6 ⊎ v.new.state ≡ 7) × (result ≡ 0) }
+    ensures passthrough_escaped_esc { v.old.state ≡ 7 → b ≡ 27 → (v.new.state ≡ 6) × (result ≡ 0) }
 {
     let s = v.state;
     if s == S_GROUND {
@@ -174,6 +186,10 @@ pub fn step(v: &mut Vt, b: u8) -> u8
             } else {
                 v.overflow = true;
             }
+            return A_NONE;
+        }
+        if b == 27 {
+            v.state = S_ESC;
             return A_NONE;
         }
         if b >= 64 && b <= 126 {
@@ -215,13 +231,15 @@ pub fn step(v: &mut Vt, b: u8) -> u8
         return A_NONE;
     }
     if s == S_CHARSET {
+        if b == 27 {
+            v.state = S_ESC;
+            return A_NONE;
+        }
         v.state = S_GROUND;
         return A_NONE;
     }
     if s == S_IGNORED {
-        if b == 7 {
-            v.state = S_GROUND;
-        } else if b == 27 {
+        if b == 27 {
             v.state = S_IGNORED_ESC;
         }
         return A_NONE;
@@ -229,6 +247,10 @@ pub fn step(v: &mut Vt, b: u8) -> u8
     // S_IGNORED_ESC
     if b == 92 {
         v.state = S_GROUND;
+        return A_NONE;
+    }
+    if b == 27 {
+        v.state = S_IGNORED;
         return A_NONE;
     }
     v.state = S_ESC;

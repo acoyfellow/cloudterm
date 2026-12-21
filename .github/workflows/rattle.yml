@@ -44,7 +44,10 @@ jobs:
             's/                return A_OSC_DROPPED;/                return A_OSC;/' \
             's/        if b == 27 {$/        if b == 28 {/' \
             's/            return A_CSI;/            return A_ESC;/' \
-            's/                return A_CSI_DROPPED;/                return A_CSI;/'
+            's/                return A_CSI_DROPPED;/                return A_CSI;/' \
+            's/^    if b == 27 {$/    if b == 28 {/' \
+            's/^        v.state = S_IGNORED;$/        v.state = S_GROUND;/' \
+            's/^        if b == 27 {$/        if b == 7 { v.state = S_GROUND; return A_NONE; }\n        if b == 27 {/'
 
       - name: Differential check against TypeScript AnsiParser
         run: bun rattle/diff.ts /tmp/cloudterm_vt

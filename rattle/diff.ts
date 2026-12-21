@@ -38,6 +38,11 @@ for (let t = 0; t < 8000; t++) {
 }
 parts.push('\x1b[' + '1;'.repeat(31) + '1m', '\x1b[' + '1;'.repeat(32) + '1m', '\x1b[' + ';'.repeat(500) + 'H');
 parts.push('\x1b[?1;2 q', '\x1b[?? !q', '\x1b[' + '9'.repeat(30) + 'm', '\x1b[65534m', '\x1b[65535m', '\x1b[4294967297m');
+// TCB break regressions: ESC ESC, ESC inside CSI/charset, tmux DCS passthrough, colon sub-params.
+parts.push('\x1b\x1b[31mX', '\x1b[12\x1b[32mG', '\x1b(\x1b[33mY', '\x1b\x1b\x1b\x1b[m');
+parts.push('\x1bPtmux;\x1b\x1b]52;c;aGVsbG8=\x07\x1b\x1b[31mSECRET\x1b\\ok', '\x1bPtmux;\x1b\x1bP+q544e\x1b\x1b\\\x1b\\$ ');
+parts.push('\x1b_Gx\x07still-apc\x1b\\', '\x1b^pm\x1b\x1b\x1b\\', '\x1bXsos\x1bq');
+parts.push('\x1b[4:3m', '\x1b[38:2::255:128:7m', '\x1b[38:2:1:2:3;48:5:196m', '\x1b[58:5:1m', '\x1b[5:9;7:1H');
 parts.push('\x1b]0;' + 'A'.repeat(1048574) + '\x07');
 parts.push('\x1b]0;' + 'A'.repeat(1048575) + '\x1b\\');
 parts.push('\x1b]0;' + 'A'.repeat(1048570) + '\x1bx\x1by\x1bz\x07');

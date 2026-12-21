@@ -1240,7 +1240,10 @@ export class Grid {
   }
 
   scrollUp(n: number): void {
-    n = Math.max(1, n);
+    // Clamp to screen height: scrolling more than `rows` lines is equivalent to
+    // scrolling exactly `rows`, and an unclamped count (CSI 65534 S) would spin
+    // the shift/push loop tens of thousands of times per 8-byte sequence.
+    n = Math.min(Math.max(1, n), this.rows);
     if (!this.regionIsFullScreen) {
       this.scrollRegionUp(this.scrollTop, this.scrollBottom, n);
       return;
@@ -1254,7 +1257,7 @@ export class Grid {
     this.markRange(0, this.rows - 1);
   }
   scrollDown(n: number): void {
-    n = Math.max(1, n);
+    n = Math.min(Math.max(1, n), this.rows);
     if (!this.regionIsFullScreen) {
       this.scrollRegionDown(this.scrollTop, this.scrollBottom, n);
       return;

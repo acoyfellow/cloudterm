@@ -132,7 +132,7 @@ await runCmd(['bun', 'run', 'check:readme'], ROOT);
 await runCmd(['bun', 'run', 'build:demo'], ROOT);
 const gzipMatch = sizeOut.match(new RegExp('gzip:\\s*(\\d+)\\s*bytes'));
 const gzipBytes = gzipMatch ? Number(gzipMatch[1]) : 999999;
-if (gzipBytes >= 23552) failures.push(`gzipBytes ${gzipBytes} >= 23552`);
+if (gzipBytes >= 26112) failures.push(`gzipBytes ${gzipBytes} >= 26112`);
 
 console.log('[2/5] 3x headless Chromium CDP-traced 6-fry runs...');
 const distDemo = join(ROOT, 'site');

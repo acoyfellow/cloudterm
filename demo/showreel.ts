@@ -15,6 +15,7 @@ export interface ShowreelHandle {
   term: Terminal;
   setSkin(skin: SkinId): void;
   jumpTo(act: ActId): void;
+  playCosm(): Promise<void>;
   setPaused(paused: boolean): void;
   isPaused(): boolean;
   focus(): void;
@@ -25,6 +26,7 @@ export interface ShowreelCallbacks {
   onResize?: (cols: number, rows: number) => void;
   onActChange?: (act: ActId, progress: number) => void;
   onPauseChange?: (paused: boolean) => void;
+  onCosmChange?: (active: boolean) => void;
 }
 
 const SKIN_THEMES: Record<SkinId, { dark: boolean; theme: Partial<Theme>; bgRgb: [number, number, number] }> = {
@@ -542,7 +544,7 @@ onmessage = async (ev) => {
 
 const DEMO_REPL_SCRIPTS = [
   'Array.from({ length: 8 }, (_, i) => 2 ** (i + 3))',
-  '({ pkg: "cloudterm@0.0.19", gzipKB: 23.5, wasm: 0, canvas: 0 })',
+  '({ pkg: "cloudterm@0.0.19", gzipKB: 25.7, wasm: 0, canvas: 0 })',
   '["fluid", "3d", "dom", "tui", "repl"].map((s, i) => `0${i + 1}:${s}`).join(" · ")',
 ];
 
@@ -598,6 +600,8 @@ export async function mountShowreel(
   let onceRafId = 0;
   let lastHostTransform = '';
   let lastActProgressKey = '';
+  let cosmActive = false;
+  let cosmRun = 0;
 
   let actIdx = 0;
   let prevActIdx = 0;
@@ -662,6 +666,15 @@ export async function mountShowreel(
     },
     onData(bytes) {
       const ch = dec.decode(bytes);
+      if (ch === '6' && (cosmActive || !paused || ACTS[actIdx]!.id !== 'repl')) {
+        void playCosm();
+        return;
+      }
+      if (cosmActive) {
+        if (ch === ' ') setPaused(false);
+        else if (ch >= '1' && ch <= '5') jumpTo(ACTS[Number(ch) - 1]!.id);
+        return;
+      }
       if (ch === ' ' && ACTS[actIdx]!.id !== 'repl') {
         setPaused(!paused);
         return;
@@ -736,9 +749,47 @@ export async function mountShowreel(
     gpu = eng;
   }).catch(() => {});
 
+  function leaveCosm(): void {
+    if (!cosmActive) return;
+    cosmActive = false;
+    cosmRun++;
+    lastActProgressKey = '';
+    term.write('\x1b[?1049h\x1b[?25l\x1b[?7l');
+    cbs.onCosmChange?.(false);
+  }
+
+  // Runs on the main screen, because cards are ignored on the alt screen the acts use.
+  async function playCosm(): Promise<void> {
+    setPaused(true);
+    const run = ++cosmRun;
+    cosmActive = true;
+    cbs.onCosmChange?.(true);
+    applyActDomStyle('repl', 0);
+    term.write('\x1b[?2026l\x1b[?1049l\x1b[?7h\x1b[?25l\x1b[0m\x1b[3J\x1b[2J\x1b[H');
+    term.write('\x1b[1mOSC 9999\x1b[0m \x1b[90m· live COSM/2 cards\x1b[0m\r\n\r\n');
+    try {
+      const res = await fetch('/api/cosm');
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (run !== cosmRun || disposed) {
+          void reader.cancel();
+          return;
+        }
+        if (done) break;
+        term.write(value);
+      }
+      term.write('\x1b[90m6 run again · 1-5 showreel\x1b[0m');
+    } catch (err) {
+      if (run === cosmRun && !disposed) term.write(`\x1b[31mCould not load the live cards: ${(err as Error).message}\x1b[0m\r\n`);
+    }
+  }
+
   function jumpTo(id: ActId): void {
     const nextIdx = ACTS.findIndex((a) => a.id === id);
     if (nextIdx < 0) return;
+    leaveCosm();
     const now = performance.now();
     prevActIdx = actIdx;
     actIdx = nextIdx;
@@ -758,6 +809,7 @@ export async function mountShowreel(
     if (paused === next) return;
     paused = next;
     if (!paused) {
+      leaveCosm();
       actStartedAt = performance.now();
       lastFrameAt = actStartedAt;
       scheduleTick();
@@ -878,7 +930,7 @@ export async function mountShowreel(
     rowsBuf.push('');
     rowsBuf.push(`  ${teal}✓\x1b[0m  Proportional Google Sans Flex layout measured live via ${blue}@chenglou/pretext\x1b[0m`);
     rowsBuf.push(`  ${teal}✓\x1b[0m  Real clickable OSC 8 anchors → \x1b]8;;https://termlab.coey.dev/\x07${blue}\x1b[4mtermlab.coey.dev\x1b[24m\x1b[0m\x1b]8;;\x07  ·  \x1b]8;;/docs\x07${blue}\x1b[4m/docs\x1b[24m\x1b[0m\x1b]8;;\x07`);
-    rowsBuf.push(`  ${teal}✓\x1b[0m  Zero WASM  ·  ${hi}23.5 KB gzip\x1b[0m  ·  18/18 VT conformance  ·  11/11 agent innerText`);
+    rowsBuf.push(`  ${teal}✓\x1b[0m  Zero WASM  ·  ${hi}25.7 KB gzip\x1b[0m  ·  18/18 VT conformance  ·  11/11 agent innerText`);
     rowsBuf.push(`  ${teal}✓\x1b[0m  Cookie-SSR theme (${hi}${skin}\x1b[0m)  ·  Click ${ink}</>\x1b[0m top-right to inspect live HTML nodes`);
     rowsBuf.push('');
     rowsBuf.push(`  ${dim}┌─ live selection & highlight sweep ${'─'.repeat(Math.max(2, innerW - 35))}┐\x1b[0m`);
@@ -949,7 +1001,7 @@ export async function mountShowreel(
       const barW = Math.max(10, leftInner - 26);
 
       rowsBuf.push(`${dim}┌${'─'.repeat(boxW - 2)}┐\x1b[0m`);
-      const hdrLeft = ` ${hi}04 · cloudterm@0.0.19\x1b[0m  ${teal}● ${hz} fps\x1b[0m  ${dim}frame\x1b[0m ${blue}${ms} ms\x1b[0m  ${dim}gzip\x1b[0m ${hi}23.5 KB\x1b[0m  ${dim}0 WASM · 0 <canvas>\x1b[0m`;
+      const hdrLeft = ` ${hi}04 · cloudterm@0.0.19\x1b[0m  ${teal}● ${hz} fps\x1b[0m  ${dim}frame\x1b[0m ${blue}${ms} ms\x1b[0m  ${dim}gzip\x1b[0m ${hi}25.7 KB\x1b[0m  ${dim}0 WASM · 0 <canvas>\x1b[0m`;
       const hdrRight = `${dim}${cols}×${rows} \x1b[0m`;
       const hdrGap = Math.max(1, (boxW - 2) - visLen(hdrLeft) - visLen(hdrRight));
       rowsBuf.push(`${dim}│\x1b[0m${hdrLeft}${' '.repeat(hdrGap)}${hdrRight}${dim}│\x1b[0m`);
@@ -1017,7 +1069,7 @@ export async function mountShowreel(
       const inner = Math.max(20, cols - 2);
       const sw = Math.max(8, inner - 14);
       rowsBuf.push(`${dim}┌${'─'.repeat(inner)}┐\x1b[0m`);
-      rowsBuf.push(`${dim}│\x1b[0m${fitCell(` ${hi}04 · TUI\x1b[0m ${teal}● ${hz}fps\x1b[0m ${dim}23.5KB gz\x1b[0m`, inner)}${dim}│\x1b[0m`);
+      rowsBuf.push(`${dim}│\x1b[0m${fitCell(` ${hi}04 · TUI\x1b[0m ${teal}● ${hz}fps\x1b[0m ${dim}25.7KB gz\x1b[0m`, inner)}${dim}│\x1b[0m`);
       rowsBuf.push(`${dim}├${'─'.repeat(inner)}┤\x1b[0m`);
       const mobileLines = [
         ` ${dim}DOM \x1b[0m ${teal}${makeSpark(sw, 0, 4.4)}\x1b[0m`,
@@ -1123,7 +1175,7 @@ export async function mountShowreel(
   }
 
   async function renderFrame(now: number, dt: number, force = false): Promise<void> {
-    if (disposed) return;
+    if (disposed || cosmActive) return;
     const currentAct = ACTS[actIdx]!;
     let elapsed = paused ? 0 : now - actStartedAt;
     if (!paused && elapsed >= currentAct.durationMs) {
@@ -1142,7 +1194,8 @@ export async function mountShowreel(
     const act = ACTS[actIdx]!;
     const prevAct = ACTS[prevActIdx]!;
     const progress = paused ? 1 : Math.min(1, elapsed / act.durationMs);
-    const morphT = Math.min(1, (now - morphStartedAt) / MORPH_MS);
+    // Paused acts paint once, so that single frame must be the finished one.
+    const morphT = paused ? 1 : Math.min(1, (now - morphStartedAt) / MORPH_MS);
 
     notifyActChange(act.id, progress);
     applyActDomStyle(act.id, elapsed);
@@ -1159,7 +1212,7 @@ export async function mountShowreel(
       if (act.id === 'fluid' && gpu) {
         const px = await gpu.step(t, dt, mouseX, mouseY, mouseDx, mouseDy, mouseDown);
         if (px) lastGpuPixels = px;
-        if (disposed) return;
+        if (disposed || cosmActive) return;
       }
 
       let frameStr = '';
@@ -1228,6 +1281,7 @@ export async function mountShowreel(
       requestRenderOnce();
     },
     jumpTo,
+    playCosm,
     setPaused,
     isPaused: () => paused,
     focus() {

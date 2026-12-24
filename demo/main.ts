@@ -11,6 +11,7 @@ const xrayCount = document.getElementById('xray-count') as HTMLSpanElement;
 const backdropArt = document.getElementById('backdrop-art') as HTMLDivElement;
 const brandMark = document.getElementById('brand-mark') as SVGSVGElement;
 const metaTheme = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+const cosmBtn = document.getElementById('demo-osc') as HTMLButtonElement;
 const actButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-act]')];
 
 const liveMark = mountCumulusMark(brandMark, { reach: 360 });
@@ -129,6 +130,16 @@ const reel = await mountShowreel(host, activeSkinId, {
       }
     }
   },
+  onCosmChange(active) {
+    cosmBtn.classList.toggle('active', active);
+    cosmBtn.setAttribute('aria-pressed', String(active));
+    lastUiAct = null;
+    if (!active) return;
+    for (const btn of actButtons) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-selected', 'false');
+    }
+  },
   onPauseChange(paused) {
     pauseBtn.innerHTML = paused ? PLAY_SVG : PAUSE_SVG;
     pauseBtn.setAttribute('aria-pressed', String(paused));
@@ -138,7 +149,9 @@ const reel = await mountShowreel(host, activeSkinId, {
 });
 
 const queryMode = new URLSearchParams(location.search).get('mode');
-if (queryMode === '3d' || queryMode === 'dom' || queryMode === 'tui' || queryMode === 'repl') {
+if (queryMode === 'cosm') {
+  void reel.playCosm();
+} else if (queryMode === '3d' || queryMode === 'dom' || queryMode === 'tui' || queryMode === 'repl') {
   reel.jumpTo(queryMode);
   if (queryMode === 'repl') reel.setPaused(true);
 }
@@ -150,6 +163,11 @@ for (const btn of actButtons) {
     reel.focus();
   });
 }
+
+cosmBtn.addEventListener('click', () => {
+  void reel.playCosm();
+  reel.focus();
+});
 
 pauseBtn.addEventListener('click', () => {
   reel.setPaused(!reel.isPaused());

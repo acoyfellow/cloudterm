@@ -83,6 +83,8 @@ export {
 
 Search: browser Cmd+F finds only rows in the DOM (visible screen plus one screen of overscan). `term.search()` searches all retained scrollback (default 10,000 lines).
 
+Inline cards: `OSC 9999 ; <COSM/2 wire> BEL` (or `ST`) prints a small card as terminal text, for example `\x1b]9999;c[h Build;r[m Tests ok;m Time 4.2s]]\x07`. Max 2,048 bytes; invalid wires are dropped; buttons and toggles are display only; ignored on the alternate screen.
+
 WebMCP (separate import, `cloudterm/webmcp`):
 ```ts
 import { exposeWebMcp } from 'cloudterm/webmcp';

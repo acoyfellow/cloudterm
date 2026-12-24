@@ -11,6 +11,7 @@
 
 import { AnsiParser, defaultAttr, type CellAttr, type ParserSink } from './parser.js';
 import { Grid, type CommandBlock } from './grid.js';
+import { writeCosm } from './cosm.js';
 import { searchGrid, type SearchMatch, type SearchOptions } from './search.js';
 
 export { Grid } from './grid.js';
@@ -230,6 +231,9 @@ export function createHeadless(
     },
     setCurrentDirectory(uri) {
       cwds.push(uri);
+    },
+    cosm(wire) {
+      writeCosm(grid, wire);
     },
     setTabStop() {
       grid.setTabStop();

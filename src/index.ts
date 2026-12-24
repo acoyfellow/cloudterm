@@ -9,6 +9,7 @@ import { encodeMouse, mapMouseCoordinates } from './mouse.js';
 import { PredictionBuffer } from './predict.js';
 import { wcwidth } from './wcwidth.js';
 import { BASE_CSS } from './base-css.js';
+import { writeCosm } from './cosm.js';
 import { searchGrid, type SearchMatch, type SearchOptions } from './search.js';
 
 export type { SearchMatch, SearchOptions } from './search.js';
@@ -326,6 +327,9 @@ export async function mount(el: HTMLElement, opts: MountOptions = {}): Promise<T
     },
     clipboard(text, selection) {
       opts.onClipboard?.(text, selection);
+    },
+    cosm(wire) {
+      if (writeCosm(grid, wire)) predictions?.clear();
     },
     setTabStop() {
       grid.setTabStop();

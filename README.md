@@ -67,7 +67,7 @@ cloudterm renders selectable terminal text in the DOM and leaves the transport t
 |---|---|
 | Renderer | DOM text with virtualized visible lines |
 | Dependencies | 1 (`@chenglou/pretext`) |
-| Bundle | 77,200 bytes raw, 23,481 bytes gzip (`dist/index.js`) |
+| Bundle | 82,294 bytes raw, 25,706 bytes gzip (`dist/index.js`) |
 | Agent readability | 11/11 `innerText`, 10/11 a11y, 8/8 input (226 tokens) |
 | VT conformance | 18/18 automated checks |
 | General usability | 10/10 interactive typing, IME, paste, selection & scrollback checks |
@@ -183,10 +183,31 @@ export {
 - `CommandBlock` tracks OSC 133 (`A`/`B`/`C`/`D;exit`) prompt, command, output, and exit code; `.cloudterm-line` rows carry `data-block-id`, `data-block-role`, and `data-exit-code` attributes.
 - `MountOptions.onData` receives terminal input bytes (including Kitty keyboard protocol `CSI u` sequences when enabled via `CSI > 1 u`); omit for read-only transcripts.
 - `onResize`, `onTitle`, `onCwd`, `onClipboard`, and `onBlock` report size, OSC 0/2 title, OSC 7 cwd, OSC 52 clipboard, and OSC 133 command blocks.
+- `OSC 9999 ; <wire> BEL` (or `ST`) prints an inline [COSM/2](https://cosmic.customer0.dev/) card. See [Inline cards](#inline-cards).
 - `interactive: false` mounts a read-only terminal without a hidden textarea or cursor; `autoHeight` dynamically sizes the host height to content (`AutoHeightOptions.minRows`, `maxRows`).
 - `Terminal.getBlocks()`, `snapshot()`, `waitFor(pattern, opts)`, and `waitForIdle(idleMs, timeoutMs)` expose structured state and synchronization for agents and tests.
 - `Terminal.write`, `fit`, `focus`, `destroy`, `search`, `findNext`, `findPrevious`, `clearSearch`, `input`, `serialize`, `restore`, `cols`, and `rows` control rendering, search, and state persistence.
 - `mount` waits for the host to be measurable and returns a terminal.
+
+## Inline cards
+
+A program can print a small status card with one escape sequence:
+
+```sh
+printf '\033]9999;c[h Build;r[m Tests "318 pass";m Time 4.2s];tgl #w Watch on]\007'
+```
+
+```text
+▌ Build
+▌ Tests 318 pass   Time 4.2s
+▌ ● Watch on
+```
+
+- The card is ordinary terminal text: it scrolls, selects, searches, and serializes like any other output. It creates no extra DOM layer and paints nothing while idle.
+- It starts on its own line and pushes existing rows down instead of overwriting them.
+- Buttons and toggles are display only. Clicking them does nothing.
+- A wire that is over 2,048 bytes, malformed, or contains control characters is dropped whole. Invisible and bidi-override characters are removed from labels.
+- Cards are ignored while a full-screen program owns the screen (alternate screen or a partial scroll region) and in terminals narrower than 8 columns.
 
 ## Search and agents
 

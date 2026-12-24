@@ -178,6 +178,8 @@ export interface ParserSink {
   // title, a breadcrumb, or to spawn new tabs in the same cwd.
   setCurrentDirectory(uri: string): void;
   clipboard?(text: string, selection: string): void;
+  // OSC 9999. An unvalidated COSM/2 card wire.
+  cosm?(wire: string): void;
   setTabStop?(): void;
   clearTabStop?(mode: number): void;
   setSynchronizedOutput?(enabled: boolean): void;
@@ -607,6 +609,8 @@ export class AnsiParser {
       this.setLink(pt);
     } else if (ps === '52') {
       this.handleClipboard(pt);
+    } else if (ps === '9999') {
+      this.sink.cosm?.(pt);
     } else if (ps === '10' && pt === '?') {
       this.sink.colorQuery?.('fg');
     } else if (ps === '11' && pt === '?') {

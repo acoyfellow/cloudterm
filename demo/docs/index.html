@@ -19,7 +19,7 @@
     <meta property="og:title" content="Docs — cloudterm" />
     <meta
       property="og:description"
-      content="Pure JS/DOM web terminal (23.5 KB gz, 0 WASM). Quick start, Theme & setTheme() live skinning, VT conformance, and agent AX."
+      content="Pure JS/DOM web terminal (25.7 KB gz, 0 WASM). Quick start, Theme & setTheme() live skinning, VT conformance, and agent AX."
     />
     <meta property="og:url" content="https://cloudterm.customer0.dev/docs" />
     <meta property="og:image" content="https://cloudterm.customer0.dev/og.png" />
@@ -460,7 +460,7 @@
           </nav>
           <div class="rail-meta">
             <span>Package: cloudterm@0.0.21</span>
-            <span>Size: 23.5 KB gz · 0 WASM</span>
+            <span>Size: 25.7 KB gz · 0 WASM</span>
             <a href="/llms.txt">Read llms.txt →</a>
             <a href="/?mode=repl">Open JS REPL →</a>
             <a href="/?mode=tui">Open TUI studio →</a>
@@ -648,7 +648,7 @@ interface Terminal {
             <li><strong>Buffers &amp; reflow:</strong> Main screen with real resize reflow (<code>reflowMain</code>), ring-buffer scrollback (default 10,000 rows), <code>CSI 3 J</code> clear scrollback, alternate screen (<code>?1049</code>, <code>?47</code>, <code>?1048</code>).</li>
             <li><strong>Colors &amp; graphics:</strong> SGR 16-color, 256-color, 24-bit truecolor (65,536 attr entries via 16-bit cell packing), bold/italic/underline/reverse, DEC Special Graphics (<code>ESC ( 0</code> / <code>ESC ( B</code>).</li>
             <li><strong>Layout &amp; editing:</strong> Scroll regions (<code>DECSTBM</code>), insert/delete/erase lines &amp; chars, custom tab stops (<code>HTS</code> / <code>TBC</code>), wide CJK &amp; emoji cells, combining marks, deferred auto-wrap (<code>?7</code>).</li>
-            <li><strong>Synchronization &amp; protocols:</strong> Synchronized output (<code>?2026</code>), OSC 133 semantic command blocks (<code>A/B/C/D;exit</code> with DOM <code>data-block-*</code> attributes), Kitty keyboard protocol (<code>CSI &gt; &lt; = ? u</code> with disambiguated <code>Shift+Enter</code>, <code>Ctrl+Enter</code>, <code>Escape</code>), DECCKM (<code>?1</code>), bracketed paste (<code>?2004</code>), legacy + SGR mouse (<code>?9</code>/<code>?1000</code>/<code>?1002</code>/<code>?1003</code>/<code>?1006</code>), OSC 0/2/7/8/10/11/12/52, DA1/DA2/DA3, DSR 5n/6n, XTVERSION.</li>
+            <li><strong>Synchronization &amp; protocols:</strong> Synchronized output (<code>?2026</code>), OSC 133 semantic command blocks (<code>A/B/C/D;exit</code> with DOM <code>data-block-*</code> attributes), Kitty keyboard protocol (<code>CSI &gt; &lt; = ? u</code> with disambiguated <code>Shift+Enter</code>, <code>Ctrl+Enter</code>, <code>Escape</code>), DECCKM (<code>?1</code>), bracketed paste (<code>?2004</code>), legacy + SGR mouse (<code>?9</code>/<code>?1000</code>/<code>?1002</code>/<code>?1003</code>/<code>?1006</code>), OSC 0/2/7/8/10/11/12/52, OSC 9999 inline COSM/2 cards (display only, 2,048-byte cap, invalid frames dropped), DA1/DA2/DA3, DSR 5n/6n, XTVERSION.</li>
           </ul>
         </section>
 

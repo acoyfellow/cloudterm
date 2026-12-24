@@ -599,6 +599,25 @@ export class Grid {
     this.cursorCol = 0;
   }
 
+  // Write one row above the cursor row. The cursor row keeps its content, moves
+  // down, and gets the cursor back at column 0. Rows at the top go to scrollback
+  // to make room. Needs a full-screen scroll region.
+  insertRowAbove(write: () => void): void {
+    let row = this.cursorRow;
+    const bottom = this.rows - 1;
+    if (row > 0 && (row === bottom || this.trimmedRowLen(this.rowsData[bottom]!) > 0)) {
+      this.setCursorForced(bottom, 0);
+      this.lineFeed();
+      row--;
+    }
+    this.rowsData[row]!.wrapped = false;
+    this.setCursorForced(row, 0);
+    this.insertLines(1);
+    write();
+    this.carriageReturn();
+    this.lineFeed();
+  }
+
   deleteLines(n: number): void {
     this.clearPendingWrap();
     if (this.cursorRow < this.scrollTop || this.cursorRow > this.scrollBottom) return;

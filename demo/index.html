@@ -6,7 +6,7 @@
     <title>cloudterm — a liquid DOM terminal</title>
     <meta
       name="description"
-      content="Pure JS/DOM web terminal (23.5 KB gz, 0 WASM). Real DOM text, live skins, proportional or monospace fonts, 8M-particle WebGPU fluid, interactive TUI, and JS REPL."
+      content="Pure JS/DOM web terminal (25.7 KB gz, 0 WASM). Real DOM text, live skins, proportional or monospace fonts, 8M-particle WebGPU fluid, interactive TUI, and JS REPL."
     />
     <meta name="theme-color" content="#b5c9e8" />
     <link rel="canonical" href="https://cloudterm.customer0.dev/" />
@@ -19,7 +19,7 @@
     <meta property="og:title" content="cloudterm — a liquid DOM terminal" />
     <meta
       property="og:description"
-      content="A pure JS/DOM web terminal (23.5 KB gz, 0 WASM): selectable DOM text, live skins, 8M-particle WebGPU compute fluid, interactive TUI, and JS REPL."
+      content="A pure JS/DOM web terminal (25.7 KB gz, 0 WASM): selectable DOM text, live skins, 8M-particle WebGPU compute fluid, interactive TUI, and JS REPL."
     />
     <meta property="og:url" content="https://cloudterm.customer0.dev/" />
     <meta property="og:image" content="https://cloudterm.customer0.dev/og.png" />
@@ -35,7 +35,7 @@
     <meta name="twitter:title" content="cloudterm — a liquid DOM terminal" />
     <meta
       name="twitter:description"
-      content="23.5 KB gz pure JS/DOM web terminal. Selectable DOM text, live skins, proportional or monospace fonts, 0 WASM."
+      content="25.7 KB gz pure JS/DOM web terminal. Selectable DOM text, live skins, proportional or monospace fonts, 0 WASM."
     />
     <meta name="twitter:image" content="https://cloudterm.customer0.dev/og.png" />
     <meta
@@ -753,6 +753,7 @@
         </div>
 
         <div class="vessel-tools">
+          <button class="vlink" id="demo-osc" type="button" aria-pressed="false" title="Stream live COSM/2 cards into the terminal">Demo OSC 9999</button>
           <span class="live-stat" id="size">— × —</span>
           <button class="dom-icon-btn" id="toggle-pause" type="button" aria-pressed="false" title="Pause loop" aria-label="Pause loop">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

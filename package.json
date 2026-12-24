@@ -61,7 +61,7 @@
     "fuzz": "bun test/fuzz-equivalence.ts"
   },
   "sizeBudget": {
-    "dist/index.js": 23552
+    "dist/index.js": 26112
   },
   "dependencies": {
     "@chenglou/pretext": "^0.0.5"

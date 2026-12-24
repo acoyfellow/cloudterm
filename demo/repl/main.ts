@@ -369,7 +369,7 @@ function handleDotCommand(cmd: string): number {
         '\x1b[1mTry these\x1b[0m',
         '  \x1b[33mArray.from({ length: 8 }, (_, i) => 2 ** i)\x1b[0m',
         '  \x1b[33mawait new Promise(r => setTimeout(() => r("resolved"), 250))\x1b[0m',
-        '  \x1b[33mconst stats = { dom: true, wasm: 0, gzipKB: 23.5 }\x1b[0m',
+        '  \x1b[33mconst stats = { dom: true, wasm: 0, gzipKB: 25.7 }\x1b[0m',
         '  \x1b[33mwhile (true) {}\x1b[0m  \x1b[90m(then press Ctrl+C to kill and restart worker)\x1b[0m',
       ].join('\r\n') + '\r\n',
     );

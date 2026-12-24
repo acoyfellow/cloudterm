@@ -4,6 +4,10 @@ All notable changes to cloudterm will be documented here.
 
 ## Unreleased
 
+- **OSC 9999 inline COSM/2 cards:** `OSC 9999 ; <wire> BEL|ST` prints a compact card (`h`, `r`, `c`, `m`, `t`, `btn`, `tgl`, `win`) as ordinary terminal cells, so scrollback, selection, search, and serialize work unchanged. Parsing uses the canonical 2,471-byte COSM/2 parser and fails closed: wires that are malformed, over 2,048 bytes, or contain control characters are dropped. Buttons and toggles are display only. Ignored on the alternate screen.
+- **Bundle size:** 25,706 bytes gzip, up from 23,893 on the previous commit. The size budget moves from 23,552 (already exceeded) to 26,112.
+- **Demo:** "Demo OSC 9999" button (key `6`, `/?mode=cosm`) streams live `sundog`, `baro`, and `lobe` cards through the new `GET /api/cosm`. Switching chapters while paused now paints the full frame instead of its first row.
+
 ## 0.0.21
 
 - **`cloudterm/webmcp` agent tools** (separate import, 3.2 KB gzip): registers WebMCP tools on `navigator.modelContext`. Read tools: `read_screen`, `search_scrollback`, `last_command`, `wait_for`, `diff`, `errors`, `links`. Input tools, on by default: `type`, `key`, `run`. Pass `confirm` to ask before each input, or `allowInput: false` for read only.

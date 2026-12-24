@@ -593,8 +593,11 @@ export async function mountShowreel(
   const dec = new TextDecoder();
   let skin: SkinId = initialSkin;
   let disposed = false;
-  let paused = false;
+  let paused = true;
   let rafId = 0;
+  let onceRafId = 0;
+  let lastHostTransform = '';
+  let lastActProgressKey = '';
 
   let actIdx = 0;
   let prevActIdx = 0;
@@ -676,6 +679,7 @@ export async function mountShowreel(
             void evalInWorker(cmd).then((res) => {
               userReplHistory.push({ cmd, ...res });
               if (userReplHistory.length > 10) userReplHistory.shift();
+              requestRenderOnce();
             });
           }
         } else if (ch === '\x7f' || ch === '\b') {
@@ -683,10 +687,12 @@ export async function mountShowreel(
         } else if (ch.length === 1 && ch.charCodeAt(0) >= 32) {
           userReplInput += ch;
         }
+        requestRenderOnce();
       }
     },
     onResize(cols, rows) {
       cbs.onResize?.(cols, rows);
+      requestRenderOnce();
     },
   });
 
@@ -699,6 +705,7 @@ export async function mountShowreel(
     mouseX = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
     mouseY = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
     mouseDx = 0; mouseDy = 0;
+    if (paused) requestRenderOnce();
   };
   const onPointerMove = (e: PointerEvent) => {
     const r = host.getBoundingClientRect();
@@ -708,6 +715,7 @@ export async function mountShowreel(
     mouseDy = ny - mouseY;
     mouseX = nx;
     mouseY = ny;
+    if (paused && mouseDown) requestRenderOnce();
   };
   const onPointerUp = () => {
     mouseDown = 0;
@@ -742,13 +750,23 @@ export async function mountShowreel(
       replLastEvalStep = -1;
     }
     applyActDomStyle(id, 0);
-    cbs.onActChange?.(id, 0);
+    notifyActChange(id, paused ? 1 : 0);
+    requestRenderOnce();
   }
 
   function setPaused(next: boolean): void {
+    if (paused === next) return;
     paused = next;
-    if (!paused) actStartedAt = performance.now();
+    if (!paused) {
+      actStartedAt = performance.now();
+      lastFrameAt = actStartedAt;
+      scheduleTick();
+    } else if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
     cbs.onPauseChange?.(paused);
+    notifyActChange(ACTS[actIdx]!.id, paused ? 1 : 0);
   }
 
   function applyActDomStyle(act: ActId, elapsed: number): void {
@@ -769,9 +787,14 @@ export async function mountShowreel(
       const wave = Math.sin(elapsed * 0.0014);
       const ry = (wave * 6.5).toFixed(2);
       const rx = (3.0 + Math.cos(elapsed * 0.0011) * 1.8).toFixed(2);
-      host.style.transform = `perspective(1300px) rotateX(${rx}deg) rotateY(${ry}deg) scale(0.99)`;
-      host.style.transition = 'transform 160ms ease-out';
-    } else if (host.style.transform) {
+      const nextTransform = `perspective(1300px) rotateX(${rx}deg) rotateY(${ry}deg) scale(0.99)`;
+      if (lastHostTransform !== nextTransform) {
+        lastHostTransform = nextTransform;
+        host.style.transform = nextTransform;
+        host.style.transition = 'transform 160ms ease-out';
+      }
+    } else if (lastHostTransform) {
+      lastHostTransform = '';
       host.style.transform = '';
       host.style.transition = 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)';
     }
@@ -1092,14 +1115,17 @@ export async function mountShowreel(
   let lastFrameAt = performance.now();
   let lastRenderAt = 0;
 
-  async function tick(): Promise<void> {
-    if (disposed) return;
-    const now = performance.now();
-    const dt = Math.min(0.033, Math.max(0.008, (now - lastFrameAt) / 1000));
-    lastFrameAt = now;
+  function notifyActChange(actId: ActId, progress: number): void {
+    const key = `${actId}:${Math.round(progress * 200)}`;
+    if (key === lastActProgressKey) return;
+    lastActProgressKey = key;
+    cbs.onActChange?.(actId, progress);
+  }
 
+  async function renderFrame(now: number, dt: number, force = false): Promise<void> {
+    if (disposed) return;
     const currentAct = ACTS[actIdx]!;
-    let elapsed = now - actStartedAt;
+    let elapsed = paused ? 0 : now - actStartedAt;
     if (!paused && elapsed >= currentAct.durationMs) {
       prevActIdx = actIdx;
       actIdx = (actIdx + 1) % ACTS.length;
@@ -1115,16 +1141,16 @@ export async function mountShowreel(
 
     const act = ACTS[actIdx]!;
     const prevAct = ACTS[prevActIdx]!;
-    const progress = paused ? 0 : Math.min(1, elapsed / act.durationMs);
+    const progress = paused ? 1 : Math.min(1, elapsed / act.durationMs);
     const morphT = Math.min(1, (now - morphStartedAt) / MORPH_MS);
 
-    cbs.onActChange?.(act.id, progress);
+    notifyActChange(act.id, progress);
     applyActDomStyle(act.id, elapsed);
 
     const isPixelAct = act.id === 'fluid' || act.id === '3d';
     const minInterval = isPixelAct ? 16 : 65;
 
-    if (now - lastRenderAt >= minInterval) {
+    if (force || now - lastRenderAt >= minInterval) {
       lastRenderAt = now;
       const t = now * 0.001;
       const cols = Math.max(24, term.cols);
@@ -1150,17 +1176,56 @@ export async function mountShowreel(
       mouseDx *= 0.6;
       mouseDy *= 0.6;
     }
+  }
 
+  function requestRenderOnce(): void {
+    if (disposed || !paused || onceRafId) return;
+    onceRafId = requestAnimationFrame(() => {
+      onceRafId = 0;
+      void renderFrame(performance.now(), 0.016, true);
+    });
+  }
+
+  function scheduleTick(): void {
+    if (disposed || paused || rafId || (typeof document !== 'undefined' && document.hidden)) return;
     rafId = requestAnimationFrame(() => void tick());
   }
 
-  rafId = requestAnimationFrame(() => void tick());
+  async function tick(): Promise<void> {
+    rafId = 0;
+    if (disposed || paused || (typeof document !== 'undefined' && document.hidden)) return;
+    const now = performance.now();
+    const dt = Math.min(0.033, Math.max(0.008, (now - lastFrameAt) / 1000));
+    lastFrameAt = now;
+    await renderFrame(now, dt, false);
+    scheduleTick();
+  }
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else if (!paused) {
+      lastFrameAt = performance.now();
+      scheduleTick();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
+  // Paint one crisp initial hero frame on boot, then remain idle (0 DOM mutations/sec) until user interacts.
+  cbs.onPauseChange?.(paused);
+  void renderFrame(performance.now(), 0.016, true);
 
   return {
     term,
     setSkin(next: SkinId) {
       skin = next;
       term.setTheme(SKIN_THEMES[next].theme);
+      requestRenderOnce();
     },
     jumpTo,
     setPaused,
@@ -1171,6 +1236,10 @@ export async function mountShowreel(
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(onceRafId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       host.style.transform = '';
       host.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);

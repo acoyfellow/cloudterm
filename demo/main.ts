@@ -98,14 +98,21 @@ function renderXray(): void {
 }
 
 let lastUiAct: ActId | null = null;
+let lastProgressStr = '';
+let lastSizeStr = '';
 
 const reel = await mountShowreel(host, activeSkinId, {
   onResize(cols, rows) {
-    sizeEl.textContent = `${cols} × ${rows}`;
+    const next = `${cols} × ${rows}`;
+    if (next !== lastSizeStr) {
+      lastSizeStr = next;
+      sizeEl.textContent = next;
+    }
   },
   onActChange(act, progress) {
     if (act !== lastUiAct) {
       lastUiAct = act;
+      lastProgressStr = '';
       for (const btn of actButtons) {
         const on = btn.dataset.act === act;
         btn.classList.toggle('active', on);
@@ -115,7 +122,11 @@ const reel = await mountShowreel(host, activeSkinId, {
     }
     const activeBtn = actButtons.find((b) => b.dataset.act === act);
     if (activeBtn) {
-      activeBtn.style.setProperty('--act-progress', String(reel?.isPaused() ? 1 : Math.max(0.06, progress)));
+      const nextProgress = (reel?.isPaused() ? 1 : Math.max(0.06, progress)).toFixed(3);
+      if (nextProgress !== lastProgressStr) {
+        lastProgressStr = nextProgress;
+        activeBtn.style.setProperty('--act-progress', nextProgress);
+      }
     }
   },
   onPauseChange(paused) {

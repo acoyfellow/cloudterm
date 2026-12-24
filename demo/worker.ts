@@ -3,6 +3,9 @@ interface Env {
 }
 
 const VALID_SKINS = new Set(['horizon', 'paper', 'dusk', 'phosphor']);
+const CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' blob: https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+const HSTS = 'max-age=31536000; includeSubDomains; preload';
 
 function resolveRequestSkin(request: Request): string {
   const url = new URL(request.url);
@@ -41,6 +44,7 @@ export default {
       }
     }
     const headers = new Headers(assetRes.headers);
+    headers.set('strict-transport-security', HSTS);
     headers.set('x-content-type-options', 'nosniff');
     headers.set('referrer-policy', 'strict-origin-when-cross-origin');
     if (url.pathname === '/sw.js') {
@@ -50,6 +54,7 @@ export default {
     if (ct.includes('text/html')) {
       const skin = resolveRequestSkin(request);
       const html = applySsrSkin(await assetRes.text(), skin);
+      headers.set('content-security-policy', CSP);
       headers.append('vary', 'Cookie');
       headers.delete('content-length');
       return new Response(html, { status, headers });

@@ -4,6 +4,19 @@ const NAV_ITEMS = [
 ];
 
 const GITHUB_URL = ['https:', '', 'github.com', 'acoyfellow', 'cloudterm'].join('/');
+const ECOSYSTEM_SITES = [
+  { href: "https://cosm.customer0.dev/", label: "Front Door" },
+  { href: "https://cosm-ui.customer0.dev/", label: "Engine" },
+  { href: "https://cosmic.customer0.dev/", label: "Chat / MCP" },
+  { href: "https://cloudterm.customer0.dev/", label: "Terminal", active: true },
+  { href: "https://coey.dev/cosm", label: "Story" },
+] as const;
+
+const ECOSYSTEM_SOURCES = [
+  { href: "https://spore.customer0.dev/acoyfellow/cloudterm", label: "Spore" },
+  { href: "https://github.com/acoyfellow/cloudterm", label: "GitHub" },
+] as const;
+
 const SKINS = ['horizon', 'paper', 'dusk', 'phosphor'] as const;
 
 const GITHUB_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">`
@@ -187,6 +200,87 @@ body,
     font-size: 12.5px;
   }
 }
+
+.ct-eco-ring {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 100%;
+  max-width: 1228px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 2px 2px 0;
+  font-family: "Google Sans Flex", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-muted, rgba(30, 37, 68, 0.56));
+  box-sizing: border-box;
+}
+.ct-eco-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ct-eco-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted, rgba(30, 37, 68, 0.56));
+  opacity: 0.85;
+  margin-right: 2px;
+  user-select: none;
+}
+.ct-eco-ring a {
+  color: var(--ink-soft, rgba(30, 37, 68, 0.72));
+  text-decoration: none;
+  opacity: 0.78;
+  white-space: nowrap;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+.ct-eco-ring a:hover,
+.ct-eco-ring a:focus-visible {
+  color: var(--ink, #1e2544);
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent-soft, rgba(184, 118, 84, 0.55));
+}
+.ct-eco-ring a.ct-eco-active {
+  color: var(--ink, #1e2544);
+  opacity: 0.96;
+  font-weight: 560;
+}
+.ct-eco-ring a.ct-eco-active::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent, #b87654);
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.ct-eco-sep {
+  opacity: 0.36;
+  user-select: none;
+}
+@media (max-width: 640px) {
+  .ct-eco-ring {
+    font-size: 11px;
+    gap: 3px 10px;
+  }
+  .ct-eco-group {
+    gap: 2px 8px;
+  }
+}
 `;
 
 function injectNavStyles(): void {
@@ -195,6 +289,50 @@ function injectNavStyles(): void {
   style.id = 'cloudterm-nav-css';
   style.textContent = NAV_CSS;
   document.head.append(style);
+}
+
+
+function ensureEcosystemRing(): void {
+  if (document.querySelector(".ct-eco-ring")) return;
+  const footer = document.createElement("footer");
+  footer.className = "ct-eco-ring";
+  footer.setAttribute("aria-label", "COSM ecosystem");
+
+  const buildGroup = (items: ReadonlyArray<{ href: string; label: string; active?: boolean }>, prefix?: string) => {
+    const group = document.createElement("nav");
+    group.className = "ct-eco-group";
+    group.setAttribute("aria-label", prefix ? "COSM sites" : "Source links");
+    if (prefix) {
+      const label = document.createElement("span");
+      label.className = "ct-eco-label";
+      label.textContent = prefix;
+      group.append(label);
+    }
+    items.forEach((item, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.className = "ct-eco-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "·";
+        group.append(sep);
+      }
+      const a = document.createElement("a");
+      a.href = item.href;
+      a.textContent = item.label;
+      if (item.active) {
+        a.className = "ct-eco-active";
+        a.setAttribute("aria-current", "page");
+      } else {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+      group.append(a);
+    });
+    return group;
+  };
+
+  footer.append(buildGroup(ECOSYSTEM_SITES, "COSM"), buildGroup(ECOSYSTEM_SOURCES));
+  document.body?.append(footer);
 }
 
 function pickRandomSkin(current: string): string {
@@ -320,6 +458,11 @@ class CloudtermNav extends HTMLElement {
     header.append(left, right);
     this.textContent = '';
     this.append(header);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', ensureEcosystemRing, { once: true });
+    } else {
+      ensureEcosystemRing();
+    }
   }
 }
 

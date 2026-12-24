@@ -186,8 +186,8 @@
         position: relative;
         display: flex;
         flex-direction: column;
-        padding: 16px 26px 22px;
-        gap: 12px;
+        padding: 14px 26px 12px;
+        gap: 10px;
         background: var(--sky-bg);
         transition: background 360ms ease, color 220ms ease;
       }
@@ -651,13 +651,88 @@
       }
 
       @media (max-width: 860px) {
-        body { padding: 12px; gap: 10px; }
+        body { padding: 10px 12px 10px; gap: 8px; }
         .vessel-head { padding: 10px 14px 8px; gap: 8px; }
         .vessel-actions { gap: 8px; }
         .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 42%); }
         .stage.no-xray { grid-template-rows: minmax(0, 1fr); }
         .xray { border-left: 0; border-top: 1px solid var(--hairline); }
         #term { inset: 10px 12px 10px; }
+      }
+
+      .ct-eco-ring {
+        position: relative;
+        z-index: 2;
+        flex: none;
+        width: 100%;
+        max-width: 1228px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 14px;
+        padding: 2px 2px 0;
+        font-family: "Google Sans Flex", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: var(--ink-muted);
+      }
+      .ct-eco-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .ct-eco-label {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        opacity: 0.85;
+        margin-right: 2px;
+        user-select: none;
+      }
+      .ct-eco-ring a {
+        color: var(--ink-soft);
+        text-decoration: none;
+        opacity: 0.78;
+        white-space: nowrap;
+        transition: opacity 140ms ease, color 140ms ease;
+      }
+      .ct-eco-ring a:hover,
+      .ct-eco-ring a:focus-visible {
+        color: var(--ink);
+        opacity: 1;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: var(--accent-soft);
+      }
+      .ct-eco-ring a.ct-eco-active {
+        color: var(--ink);
+        opacity: 0.96;
+        font-weight: 560;
+      }
+      .ct-eco-ring a.ct-eco-active::before {
+        content: "";
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--accent);
+        margin-right: 5px;
+        vertical-align: 1px;
+      }
+      .ct-eco-sep {
+        opacity: 0.36;
+        user-select: none;
+      }
+      @media (max-width: 640px) {
+        .ct-eco-ring { font-size: 11px; gap: 3px 10px; }
+        .ct-eco-group { gap: 2px 8px; }
       }
     </style>
   </head>
@@ -709,6 +784,26 @@
         </aside>
       </div>
     </main>
+
+    <footer class="ct-eco-ring" aria-label="COSM ecosystem">
+      <nav class="ct-eco-group" aria-label="COSM sites">
+        <span class="ct-eco-label">COSM</span>
+        <a href="https://cosm.customer0.dev/" target="_blank" rel="noopener noreferrer">Front Door</a>
+        <span class="ct-eco-sep" aria-hidden="true">·</span>
+        <a href="https://cosm-ui.customer0.dev/" target="_blank" rel="noopener noreferrer">Engine</a>
+        <span class="ct-eco-sep" aria-hidden="true">·</span>
+        <a href="https://cosmic.customer0.dev/" target="_blank" rel="noopener noreferrer">Chat / MCP</a>
+        <span class="ct-eco-sep" aria-hidden="true">·</span>
+        <a href="https://cloudterm.customer0.dev/" class="ct-eco-active" aria-current="page">Terminal</a>
+        <span class="ct-eco-sep" aria-hidden="true">·</span>
+        <a href="https://coey.dev/cosm" target="_blank" rel="noopener noreferrer">Story</a>
+      </nav>
+      <nav class="ct-eco-group" aria-label="Source links">
+        <a href="https://spore.customer0.dev/acoyfellow/cloudterm" target="_blank" rel="noopener noreferrer">Spore</a>
+        <span class="ct-eco-sep" aria-hidden="true">·</span>
+        <a href="https://github.com/acoyfellow/cloudterm" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </footer>
 
     <script type="module" src="./main.ts"></script>
   </body>

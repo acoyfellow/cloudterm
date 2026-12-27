@@ -92,6 +92,25 @@ describe('demo worker CSP', () => {
     expect(sw).toContain("caches.match('/404')");
   });
 
+  test('ecosystem ring includes unified COSM links in demo/index.html and demo/nav.ts', () => {
+    const required = [
+      'https://cosm.customer0.dev/',
+      'https://cosm-ui.customer0.dev/',
+      'https://cosmic.customer0.dev/',
+      'https://cosmic.customer0.dev/browser',
+      'https://cloudterm.customer0.dev/',
+      'https://prove.customer0.dev',
+      'https://coey.dev/cosm',
+      'https://spore.customer0.dev/acoyfellow/cloudterm',
+    ];
+    for (const rel of ['demo/index.html', 'demo/nav.ts']) {
+      const text = readFileSync(join(ROOT, rel), 'utf8');
+      for (const url of required) {
+        expect(text, `${rel} missing ${url}`).toContain(url);
+      }
+    }
+  });
+
   test('rattle workflow skips advisory only on exact HTTP 404', () => {
     const yml = readFileSync(join(ROOT, '.github/workflows/rattle.yml'), 'utf8');
     expect(yml).toContain("curl -sSLI -o /dev/null -w '%{http_code}'");

@@ -105,8 +105,8 @@ export class DomRenderer {
   private hadPredictions = false;
   private runState = new WeakMap<HTMLElement, { key: string | number; text: string; styled: boolean; linked: boolean }>();
   private lineTop = new WeakMap<HTMLElement, number>();
-  private gridCssW1: (string | undefined)[] = [];
-  private gridCssWide = new Map<number, string>();
+  private gridCssW1: (readonly string[] | null | undefined)[] = [];
+  private gridCssWide = new Map<number, readonly string[] | null>();
   private lastTargetHeight = -1;
   private lastVpHeight = 0;
   private lastScrollTop = 0;
@@ -771,26 +771,47 @@ export class DomRenderer {
     let styled = state?.styled ?? false;
     let linked = state?.linked ?? false;
     let key: string | number;
-    let style: string | undefined;
+    let style: readonly string[] | null | undefined;
 
     if (width < 0) {
       const wKey = (attrId << 8) | -width;
       key = (this.themeVersion * 16777216) + wKey;
       if (!state || state.key !== key) {
-        style = this.gridCssWide.get(wKey) ?? (this.gridCssWide.set(wKey, style = this.buildCss(attr, width)), style);
+        style = this.gridCssWide.get(wKey);
+        if (style === undefined) {
+          style = this.buildCss(attr, width);
+          this.gridCssWide.set(wKey, style);
+        }
       }
     } else {
       key = attrId >= 0 ? (this.themeVersion * 1048576) + attrId : -1;
       if (!state || key < 0 || state.key !== key) {
-        style = attrId >= 0
-          ? (this.gridCssW1[attrId] ?? (this.gridCssW1[attrId] = this.buildCss(attr, 1)))
-          : this.buildCss(attr, 1);
+        if (attrId >= 0) {
+          style = this.gridCssW1[attrId];
+          if (style === undefined) {
+            style = this.buildCss(attr, 1);
+            this.gridCssW1[attrId] = style;
+          }
+        } else {
+          style = this.buildCss(attr, 1);
+        }
       }
     }
 
     if (style !== undefined) {
       if (style) {
-        element.setAttribute('style', style);
+        const st = element.style;
+        if (styled) {
+          st.color = "";
+          st.background = "";
+        }
+        if (style[0]) st.color = style[0];
+        if (style[1]) st.background = style[1];
+        st.fontWeight = style[2]!;
+        st.fontStyle = style[3]!;
+        st.textDecoration = style[4]!;
+        st.display = style[5]!;
+        st.width = style[6]!;
         styled = true;
       } else if (styled) {
         element.removeAttribute('style');
@@ -835,16 +856,17 @@ export class DomRenderer {
     ];
   }
 
-  private buildCss(attr: CellAttr, width: number): string {
+  private buildCss(attr: CellAttr, width: number): readonly string[] | null {
     const [fgColor, bgColor] = this.attrColors(attr);
-    let s = '';
-    if (fgColor !== 'var(--ct-fg)') s += `color:${fgColor};`;
-    if (bgColor !== 'transparent') s += `background:${bgColor};`;
-    if (attr.bold) s += 'font-weight:bold;';
-    if (attr.italic) s += 'font-style:italic;';
-    if (attr.underline) s += 'text-decoration:underline;';
-    if (width === 2 || width < 0) s += `display:inline-block;width:${this.charWidth * (width < 0 ? -width : 2)}px;`;
-    return s;
+    const c = fgColor !== 'var(--ct-fg)' ? fgColor : '';
+    const b = bgColor !== 'transparent' ? bgColor : '';
+    const fw = attr.bold ? 'bold' : '';
+    const fs = attr.italic ? 'italic' : '';
+    const td = attr.underline ? 'underline' : '';
+    const wide = width === 2 || width < 0;
+    const d = wide ? 'inline-block' : '';
+    const w = wide ? `${this.charWidth * (width < 0 ? -width : 2)}px` : '';
+    return c || b || fw || fs || td || d ? [c, b, fw, fs, td, d, w] : null;
   }
 
   scrollToLine(line: number): void {

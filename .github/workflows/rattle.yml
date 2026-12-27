@@ -16,23 +16,45 @@ permissions:
 jobs:
   prove-and-diff:
     runs-on: ubuntu-latest
+    env:
+      RATTLE_URL: https://github.com/mikamika06/rattleup/releases/download/rattle-3237c1496/rattle-x86_64-linux.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
 
-      - name: Install Rattle (pinned rattle-3237c1496)
+      - name: Check Rattle release availability
+        id: rattle_check
         run: |
-          curl -fsSL -o /tmp/rattle.tar.gz \
-            https://github.com/mikamika06/rattleup/releases/download/rattle-3237c1496/rattle-x86_64-linux.tar.gz
+          status=$(curl -sSLI -o /dev/null -w '%{http_code}' "$RATTLE_URL" || true)
+          case "$status" in
+            200)
+              echo "available=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "::notice title=Rattle toolchain unavailable::Upstream release ${RATTLE_URL} returned HTTP 404; skipping advisory Rattle proof and differential checks."
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error title=Rattle preflight failed::Upstream release ${RATTLE_URL} returned unexpected HTTP ${status} (expected 200 or 404)."
+              exit 1
+              ;;
+          esac
+
+      - name: Install Rattle (pinned rattle-3237c1496)
+        if: steps.rattle_check.outputs.available == 'true'
+        run: |
+          curl -fsSL -o /tmp/rattle.tar.gz "$RATTLE_URL"
           echo "fd8940895869c128ae6f43b01366ef292168f139a247633582601b729179fcca  /tmp/rattle.tar.gz" | sha256sum -c -
           mkdir -p "$HOME/.rattle"
           tar -xzf /tmp/rattle.tar.gz -C "$HOME/.rattle" --strip-components=1
           echo "$HOME/.rattle/bin" >> "$GITHUB_PATH"
 
       - name: Prove and compile cloudterm_vt
+        if: steps.rattle_check.outputs.available == 'true'
         run: rattle-run --proved -O3 --build-only -o /tmp/cloudterm_vt rattle/cloudterm_vt
 
       - name: Run proof-teeth mutation checks
+        if: steps.rattle_check.outputs.available == 'true'
         run: |
           rattle/proof-teeth.sh rattle/cloudterm_vt \
             's/    if v.n < MAX_PARAMS {/    if v.n <= MAX_PARAMS {/' \
@@ -50,4 +72,5 @@ jobs:
             's/^        if b == 27 {$/        if b == 7 { v.state = S_GROUND; return A_NONE; }\n        if b == 27 {/'
 
       - name: Differential check against TypeScript AnsiParser
+        if: steps.rattle_check.outputs.available == 'true'
         run: bun rattle/diff.ts /tmp/cloudterm_vt

@@ -66,9 +66,10 @@ cpSync(join(demoDir, 'brand'), join(out, 'brand'), { recursive: true });
 if (existsSync(join(demoDir, 'docs'))) {
   cpSync(join(demoDir, 'docs'), join(out, 'docs'), { recursive: true });
 }
-for (const asset of ['og.png', 'favicon.ico', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '404.html', 'sw.js', 'reel.mp4']) {
+for (const asset of ['og.png', 'favicon.ico', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '404.html', '404.css', '404.js', 'index.css', 'nav.css', 'sw.js', 'reel.mp4']) {
   const src = join(demoDir, asset);
   if (existsSync(src)) copyFileSync(src, join(out, asset));
 }
+copyFileSync(join(root, 'dist', 'style.css'), join(out, 'cloudterm.css'));
 copyFileSync(join(root, 'llms.txt'), join(out, 'llms.txt'));
 console.log(`Built demo site in ${out}`);

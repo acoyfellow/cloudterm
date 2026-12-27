@@ -241,4 +241,37 @@ describe('DomRenderer', () => {
     const span = renderer.surface.querySelector('.cloudterm-line span') as HTMLSpanElement;
     expect(span.style.color).toBe('#aa2233');
   });
+
+  test('reused styled span clears stale color before applying invalid palette color', () => {
+    const { renderer, grid } = createRenderer(12, 4);
+    renderer.setTheme({ palette: ['#000000', '#aa0000', 'bogus-colour'] });
+    grid.writeAscii('AAAA', { ...defaultAttr(), fg: 1 });
+    renderer.paint();
+    const span = renderer.surface.querySelector('.cloudterm-line span') as HTMLSpanElement;
+    expect(span.style.color).toBe('#aa0000');
+    const realStyle = span.style;
+    let storedColor = realStyle.color;
+    const styleProxy = new Proxy(realStyle, {
+      get(target, prop, receiver) {
+        if (prop === 'color') return storedColor;
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+      set(target, prop, value, receiver) {
+        if (prop === 'color') {
+          if (value === '' || String(value).startsWith('#') || String(value).startsWith('rgb')) {
+            storedColor = String(value);
+          }
+          return true;
+        }
+        return Reflect.set(target, prop, value, receiver);
+      },
+    });
+    Object.defineProperty(span, 'style', { configurable: true, get: () => styleProxy });
+    grid.carriageReturn();
+    grid.writeAscii('BBBB', { ...defaultAttr(), fg: 2 });
+    renderer.paint();
+    expect(span.textContent).toBe('BBBB');
+    expect(span.style.color).toBe('');
+  });
 });

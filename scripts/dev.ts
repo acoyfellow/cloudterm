@@ -122,6 +122,11 @@ Bun.serve({
       const r = servePublic('brand/index.html');
       if (r) return r;
     }
+    if (pathname === '/cloudterm.css') {
+      return new Response(Bun.file(join(root, 'dist/style.css')), {
+        headers: { 'content-type': 'text/css; charset=utf-8' },
+      });
+    }
     if (pathname === '/llms.txt') {
       return new Response(Bun.file(join(root, 'llms.txt')));
     }

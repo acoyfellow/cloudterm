@@ -1,5 +1,14 @@
-const CACHE = 'cloudterm-v1';
-const SHELL = ['/nav.js', '/site.webmanifest', '/brand/cloudterm-favicon.svg', '/brand/icon-192.png', '/404.html'];
+const CACHE = 'cloudterm-v3';
+const SHELL = [
+  '/nav.js',
+  '/nav.css',
+  '/site.webmanifest',
+  '/brand/cloudterm-favicon.svg',
+  '/brand/icon-192.png',
+  '/404',
+  '/404.css',
+  '/404.js',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -23,7 +32,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('/404.html')),
+      fetch(req).catch(() => caches.match('/404')),
     );
     return;
   }
@@ -31,7 +40,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && (url.pathname.startsWith('/brand/') || url.pathname === '/nav.js')) {
+        if (
+          res.ok &&
+          (url.pathname.startsWith('/brand/') ||
+            url.pathname === '/nav.js' ||
+            url.pathname === '/nav.css' ||
+            url.pathname === '/404.css' ||
+            url.pathname === '/404.js')
+        ) {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(req, copy));
         }

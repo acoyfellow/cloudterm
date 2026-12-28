@@ -99,7 +99,6 @@ describe('demo worker CSP', () => {
       'https://cosmic.customer0.dev/',
       'https://cosmic.customer0.dev/browser',
       'https://cloudterm.customer0.dev/',
-      'https://prove.customer0.dev',
       'https://coey.dev/cosm',
       'https://spore.customer0.dev/acoyfellow/cloudterm',
     ];

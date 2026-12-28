@@ -10,7 +10,6 @@ const ECOSYSTEM_SITES = [
   { href: "https://cosmic.customer0.dev/", label: "Chat / MCP" },
   { href: "https://cosmic.customer0.dev/browser", label: "Browser" },
   { href: "https://cloudterm.customer0.dev/", label: "Terminal", active: true },
-  { href: "https://prove.customer0.dev", label: "Prove" },
   { href: "https://coey.dev/cosm", label: "Story" },
 ] as const;
 

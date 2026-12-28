@@ -8,6 +8,10 @@ describe('wcwidth', () => {
     expect(wcwidth('\u200d')).toBe(0);
     expect(wcwidth('\ufe0f')).toBe(0);
     expect(wcwidth('\u{e0100}')).toBe(0);
+    expect(wcwidth('\u1160')).toBe(0);
+    expect(wcwidth('\u1161')).toBe(0);
+    expect(wcwidth('\u11a8')).toBe(0);
+    expect(wcwidth('\u11ff')).toBe(0);
   });
 
   test('returns one for narrow, box-drawing, ambiguous, and VS15 text characters', () => {
@@ -50,6 +54,7 @@ describe('Grid Unicode grapheme & width alignment (17+ width classes)', () => {
     ['ASCII narrow', 'a', 1],
     ['Wide CJK Kanji', '日', 2],
     ['Wide Hangul', '한', 2],
+    ['Decomposed Hangul Jamo', '\u1112\u1161\u11ab', 2],
     ['Fullwidth Latin', 'Ａ', 2],
     ['Emoji rocket (Transport & Map)', '🚀', 2],
     ['Emoji sparkles (Dingbats)', '✨', 2],

@@ -1,4 +1,4 @@
-const zeroWidth = /^[\p{Mn}\p{Me}\u200b-\u200f\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u;
+const zeroWidth = /^[\p{Mn}\p{Me}\u1160-\u11ff\u200b-\u200f\ud7b0-\ud7ff\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u;
 const wideEmoji = /\p{Emoji_Presentation}|[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]|\u20e3|\p{Emoji}\ufe0f/u;
 
 const wideRanges = [

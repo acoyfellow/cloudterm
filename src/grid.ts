@@ -962,6 +962,7 @@ export class Grid {
     let col = start;
     const cols = this.cols;
     const len = text.length;
+    if (index < len && text.charCodeAt(index) >= 0x80 && this.joinsPrev('\u200d')) return index;
     let cache = this.bmpCache;
     while (col < cols && index < len) {
       const code = text.charCodeAt(index);
@@ -1038,7 +1039,7 @@ export class Grid {
       chCode = 128 + idx;
       width = this.stringWidths[idx]!;
     }
-    if (width === 0) {
+    if (width === 0 || (chCode >= 128 && this.joinsPrev(ch))) {
       this.appendCombining(ch);
       return;
     }
@@ -1076,13 +1077,34 @@ export class Grid {
     }
   }
 
+  private joinsPrev(ch: string): boolean {
+    const row = this.rowsData[this.cursorRow]!;
+    let col = this.pendingWrap ? this.cols - 1 : this.cursorCol - 1;
+    if (col >= 0 && this.cellAt(row, col).ch === '') col -= 1;
+    const prev = col >= 0 ? this.cellAt(row, col).ch : '';
+    if (!prev || prev === ' ') return false;
+    if (prev.endsWith('\u200d')) return true;
+    const cp = ch.codePointAt(0)!;
+    if (cp >= 0x1f3fb && cp <= 0x1f3ff && /\p{Extended_Pictographic}/u.test(prev)) return true;
+    return cp >= 0x1f1e6 && cp <= 0x1f1ff && prev.length === 2 && prev.codePointAt(0)! >= 0x1f1e6 && prev.codePointAt(0)! <= 0x1f1ff;
+  }
+
   private appendCombining(ch: string): void {
     const row = this.rowsData[this.cursorRow]!;
     let col = this.pendingWrap ? this.cols - 1 : this.cursorCol - 1;
     if (col < 0) return;
     if (this.cellAt(row, col).ch === '') col -= 1;
-    if (col < 0 || this.cellAt(row, col).ch === ' ') return;
-    this.setCell(row, col, { ...this.cellAt(row, col), ch: this.cellAt(row, col).ch + ch });
+    const prev = col >= 0 ? this.cellAt(row, col) : null;
+    if (!prev || prev.ch === ' ') return;
+    const nextCh = prev.ch + ch;
+    this.setCell(row, col, { ...prev, ch: nextCh });
+    if (wcwidth(prev.ch) === 1 && wcwidth(nextCh) === 2 && col + 1 < this.cols) {
+      const nextCol = col + 1;
+      this.clearCell(row, nextCol);
+      row.codes[nextCol] = this.attrCode(prev.attr) | CONTINUATION;
+      if (col + 2 >= this.cols) { this.cursorCol = this.cols - 1; this.pendingWrap = this.autoWrapMode; }
+      else this.cursorCol = col + 2;
+    }
     this.markRow(this.cursorRow);
   }
 
